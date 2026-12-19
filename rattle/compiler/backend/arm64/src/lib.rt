@@ -19,6 +19,7 @@ mod emit;
 mod macho;
 mod ops;
 mod runtime;
+mod scalar_alloc;
 mod sha256;
 
 use crate::arm64::{movk, movz};

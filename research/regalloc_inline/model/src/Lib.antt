@@ -1,0 +1,47 @@
+from Prim.Native.Nat use ℕ, ◌%◌
+from native.Bool use eqb
+from native.Nat use mod-mod
+from std.Bool use cond
+from std.Logic use ◌≢◌
+from std.Path use ◌≡◌
+
+-- Model the two disjoint storage namespaces as numbered values, under the
+-- allocator's injectivity condition for simultaneous locals. The machine-level
+-- mapping and reserved ABI registers are established by the admitted codegen.
+abbrev pub write : (ℕ → ℕ) → ℕ → ℕ → ℕ → ℕ
+write state destination value location = cond (eqb destination location) value (state location)
+
+pub write-same : (state : ℕ → ℕ) (destination value : ℕ) →
+  write state destination value destination ≡ value
+write-same state destination value = grind_qf
+
+pub write-other : (state : ℕ → ℕ) (destination value location : ℕ) →
+  destination ≢ location → write state destination value location ≡ state location
+write-other state destination value location different = grind_qf
+
+-- A logical local update and its allocated location agree for the written local.
+pub allocated-write : (logical physical : ℕ → ℕ) (mapping : ℕ → ℕ) (local value : ℕ) →
+  write physical (mapping local) value (mapping local) ≡ write logical local value local
+allocated-write logical physical mapping local value = grind (write-same physical (mapping local) value, write-same logical local value)
+
+-- Distinct allocated locations preserve all other previously related values.
+pub distinct-local : (logical physical : ℕ → ℕ) (mapping : ℕ → ℕ) (dst other value : ℕ) →
+  dst ≢ other → mapping dst ≢ mapping other → physical (mapping other) ≡ logical other →
+  write physical (mapping dst) value (mapping other) ≡ write logical dst value other
+distinct-local logical physical mapping dst other value neq separate agreement = grind (write-other physical (mapping dst) value (mapping other) separate, write-other logical dst value other neq)
+
+-- Narrow locals are normalized at each write. Reading a normalized register
+-- yields the same low-bit value as the old narrow stack slot.
+pub normalized-write : (logicalValue registerValue modulus : ℕ) →
+  registerValue ≡ logicalValue % modulus → registerValue % modulus ≡ registerValue
+normalized-write logicalValue registerValue modulus invariant = grind (mod-mod logicalValue modulus)
+
+-- Saving the old callee-saved value and restoring it after arbitrary writes
+-- keeps the caller's original value at that register.
+pub restore-register : (afterCall : ℕ → ℕ) (register old : ℕ) →
+  write afterCall register old register ≡ old
+restore-register afterCall register old = write-same afterCall register old
+
+pub restore-other : (afterCall : ℕ → ℕ) (register old other : ℕ) → register ≢ other →
+  write afterCall register old other ≡ afterCall other
+restore-other afterCall register old other distinct = write-other afterCall register old other distinct

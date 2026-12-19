@@ -1,0 +1,55 @@
+// This fixture stresses callee-saved registers, narrow scalar normalization,
+// control-flow joins, and the stack argument ABI. All values stay in range.
+
+fn tiny(a:u64,b:u64)->u64 { (a*3+b) % 10000019 }
+fn tiny_compare(a:u64,b:u64)->bool { a < b }
+fn narrow(x:u64,y:u64)->u64 {
+    let mut a=(x % 251) as u8;
+    let mut b=(y % 65521) as u16;
+    let mut c=(x % 1000000) as u32;
+    let mut i=0u64;
+    while i<12 {
+        a=((a as u64 + b as u64 + i) % 251) as u8;
+        b=((b as u64 + c as u64 + i) % 65521) as u16;
+        c=((c as u64 + a as u64 + i) % 1000000) as u32;
+        i+=1;
+    }
+    a as u64 + b as u64 + c as u64
+}
+fn wide_args(a:u64,b:u64,c:u64,d:u64,e:u64,f:u64,g:u64,h:u64)->u64 {
+    let mut x=(a+b+g)%10000019;
+    let mut y=(c+d+h)%10000019;
+    let mut z=(e+f)%10000019;
+    let mut i=0u64;
+    while i<9 {
+        x=(x+a+b+g)%10000019;
+        y=(y+c+d+h)%10000019;
+        z=(z+x+y+e+f)%10000019;
+        i+=1;
+    }
+    (x+y+z)%10000019
+}
+fn pressure(seed:u64)->u64 {
+    let mut a=seed%10000019;
+    let mut b=(seed+2)%10000019;
+    let mut c=(seed+7)%10000019;
+    let mut i=0u64;
+    while i<700 {
+        let prior=a;
+        let q=tiny(a,b);
+        let n=narrow(q,c);
+        let mix=wide_args(a,b,c,i,q,n,prior,i+17);
+        if tiny_compare(q,mix) { a=(q+mix+i)%10000019; }
+        else { a=(n+mix+prior)%10000019; }
+        b=(b+q+prior)%10000019;
+        c=(c+a+b+mix)%10000019;
+        i+=1;
+    }
+    (a+b+c)%10000019
+}
+#[unconfined]
+fn main() {
+    let raw=std::env::args().nth(1).unwrap();
+    let seed=raw.parse::<u64>().unwrap()%10000019;
+    println!("{}", pressure(seed));
+}

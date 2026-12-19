@@ -8,6 +8,7 @@ use crate::buf::*;
 use crate::data::Interner;
 use crate::ops::*;
 use crate::runtime::{is_word_type, rt_key};
+use crate::scalar_alloc;
 use base::ItemId;
 use foreign::Crossing;
 use layout::{Concrete, Environment, Types, View};
@@ -27,6 +28,8 @@ struct Home {
     align: u64,
     ty: Concrete,
     is_word: bool,
+    /// Statically allocated callee-saved register for eligible scalar locals.
+    register: Option<u32>,
 }
 
 fn neg_off(d: u64) -> i64 {
@@ -130,6 +133,8 @@ struct FnCtx<'a, 'b> {
     resume_labels: Vec<usize>,
     /// Scratch slot below FP for temporary evaluations (16 bytes at `[FP - scratch_depth]`).
     scratch_depth: u64,
+    allocated_count: usize,
+    save_base: u64,
 }
 
 impl<'a, 'b> FnCtx<'a, 'b> {
@@ -171,6 +176,7 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                 align: 8,
                 ty: Concrete::scalar(Ty::Usize),
                 is_word: true,
+                register: None,
             })
     }
 
@@ -199,7 +205,9 @@ impl<'a, 'b> FnCtx<'a, 'b> {
         match op {
             Operand::Copy(l) => {
                 let h = self.home(l);
-                if h.size == 0 {
+                if let Some(reg) = h.register {
+                    if rd != reg { self.b.emit(mov_reg(rd, reg)); }
+                } else if h.size == 0 {
                     self.b.emit(movz(rd, 0, 0));
                 } else {
                     let w = Width::from_bytes(h.size);
@@ -238,7 +246,10 @@ impl<'a, 'b> FnCtx<'a, 'b> {
     /// Store a scalar word from `rs` into local `to`.
     fn store_word(&mut self, to: Local, rs: u32) {
         let h = self.home(to);
-        if h.size > 0 {
+        if let Some(reg) = h.register {
+            let w = Width::from_bytes(h.size);
+            if w != Width::B64 || reg != rs { self.b.emit(uxt(w, reg, rs)); }
+        } else if h.size > 0 {
             let w = Width::from_bytes(h.size);
             self.b.store_at(w, rs, FP, neg_off(h.depth));
         }
@@ -704,7 +715,16 @@ impl<'a, 'b> FnCtx<'a, 'b> {
         let h = self.home(to);
         match rvalue {
             Rvalue::Operand(op) => {
-                self.write_operand_to(*op, FP, neg_off(h.depth))?;
+                let allocated_source = match *op {
+                    Operand::Copy(local) => self.home(local).register.is_some(),
+                    _ => false,
+                };
+                if h.register.is_some() || allocated_source {
+                    self.load_word(*op, X0);
+                    self.store_word(to, X0);
+                } else {
+                    self.write_operand_to(*op, FP, neg_off(h.depth))?;
+                }
             }
             Rvalue::Unary(op, ty, a) => {
                 let c = self.resolve_ty(*ty)?;
@@ -2276,6 +2296,12 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                         self.b.load_at(Width::B64, X14, FP, -8);
                         self.write_operand_to(op, X14, 0)?;
                     }
+                    let mut ri = 0usize;
+                    while ri < self.allocated_count {
+                        let depth = self.save_base.wrapping_add((ri as u64).wrapping_mul(8));
+                        self.b.load_at(Width::B64, X19.wrapping_add(ri as u32), FP, neg_off(depth));
+                        ri = ri.wrapping_add(1);
+                    }
                     self.b.emit(mov_sp(SP, FP));
                     self.b.emit(ldp_post(FP, LR, SP, 2));
                     self.b.emit(RET);
@@ -2321,6 +2347,7 @@ pub fn compile_function(
         .map_err(|_| String::from("arm64: function result layout failed"))?;
     let result_size = result_layout.size();
     let result_is_word = is_word_type(types, result_ty);
+    let allocation = scalar_alloc::plan(func);
 
     // Lay out local homes starting at depth 64 below FP
     let mut cursor: u64 = 64;
@@ -2336,12 +2363,14 @@ pub fn compile_function(
         let sz = l.size();
         let al = l.align().max(8).min(16);
         cursor = align_up(cursor.wrapping_add(sz.max(8)), al);
+        let register = allocation.get(homes.len());
         homes.push(Home {
             depth: cursor,
             size: sz,
             align: al,
             ty: c,
             is_word: is_word_type(types, c),
+            register,
         });
     }
     for vty in func.variables.clone() {
@@ -2354,12 +2383,14 @@ pub fn compile_function(
         let sz = l.size();
         let al = l.align().max(8).min(16);
         cursor = align_up(cursor.wrapping_add(sz.max(8)), al);
+        let register = allocation.get(homes.len());
         homes.push(Home {
             depth: cursor,
             size: sz,
             align: al,
             ty: c,
             is_word: is_word_type(types, c),
+            register,
         });
     }
 
@@ -2369,6 +2400,10 @@ pub fn compile_function(
     let mut max_depth = cursor;
     let mut max_call_extra: u64 = 0;
     measure_body(types, &env, &func.body, cursor, &mut max_depth, &mut max_call_extra);
+    let save_base = align_up(max_depth.wrapping_add(8), 8);
+    if allocation.used > 0 {
+        max_depth = save_base.wrapping_add((allocation.used.wrapping_sub(1) as u64).wrapping_mul(8));
+    }
 
     let frame_total = align_up(
         max_depth
@@ -2390,6 +2425,8 @@ pub fn compile_function(
         exits: Vec::new(),
         resume_labels: Vec::new(),
         scratch_depth,
+        allocated_count: allocation.used,
+        save_base,
     };
 
     // ---- Prologue: stack limit check + frame setup + save RES_REG & X0..X5 + copy params to homes
@@ -2404,6 +2441,12 @@ pub fn compile_function(
     ctx.b.emit(mov_sp(FP, SP));
     ctx.b.sub_const(SP, SP, frame_total);
     ctx.b.begin_frame(frame_total);
+    let mut ri = 0usize;
+    while ri < ctx.allocated_count {
+        let depth = ctx.save_base.wrapping_add((ri as u64).wrapping_mul(8));
+        ctx.b.store_at(Width::B64, X19.wrapping_add(ri as u32), FP, neg_off(depth));
+        ri = ri.wrapping_add(1);
+    }
     ctx.b.store_at(Width::B64, RES_REG, FP, -8);
 
     let reg_params = param_count.min(6);
@@ -2429,7 +2472,7 @@ pub fn compile_function(
         if h.size > 0 {
             if h.is_word {
                 ctx.b.load_at(Width::B64, X9, FP, in_off);
-                ctx.b.store_at(Width::from_bytes(h.size), X9, FP, neg_off(h.depth));
+                ctx.store_word(pi as Local, X9);
             } else {
                 ctx.b.load_at(Width::B64, X11, FP, in_off);
                 ctx.b.copy_fixed(FP, neg_off(h.depth), X11, 0, h.size);

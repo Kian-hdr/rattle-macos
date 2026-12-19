@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Conservative whole-function register allocation for non-addressable scalar MIR.
+//! An eligible function has only primitive integer/boolean locals and value
+//! operations. No storage-address, memory, indirect-call, or aggregate operation
+//! is admitted. This makes its scalar locals independent of the stack homes.
+
+use crate::arm64::X19;
+use mir::{Body, Entry, Function, FunctionRef, IntTy, Local, Operand, Rvalue, Statement, Ty};
+
+const REGISTER_COUNT: usize = 7; // X19..X25, callee-saved by emitted functions.
+const MIN_SCORE: u64 = 6;
+
+#[derive(Drop)]
+pub struct Plan {
+    registers: Vec<Option<u32>>,
+    pub used: usize,
+}
+
+impl Plan {
+    pub fn get(&self, local: usize) -> Option<u32> {
+        self.registers.get(local).copied().flatten()
+    }
+}
+
+fn scalar(ty: Ty) -> bool {
+    matches!(ty, Ty::Unit | Ty::Bool | Ty::Usize | Ty::Isize |
+        Ty::Int(IntTy::U8 | IntTy::U16 | IntTy::U32 | IntTy::U64 |
+                IntTy::I8 | IntTy::I16 | IntTy::I32 | IntTy::I64))
+}
+
+fn score_local(scores: &mut [u64], local: Local, weight: u64) -> bool {
+    if let Some(score) = scores.get_mut(local as usize) {
+        *score = score.saturating_add(weight);
+        true
+    } else {
+        false
+    }
+}
+
+fn score_operand(scores: &mut [u64], operand: Operand, weight: u64) -> bool {
+    match operand {
+        Operand::Copy(local) => score_local(scores, local, weight),
+        Operand::Constant(ty, _) => scalar(ty),
+        Operand::WideConstant(..) => false,
+    }
+}
+
+#[partial]
+fn score_body(scores: &mut [u64], body: &Body<'_>, weight: u64) -> bool {
+    for statement in body.clone() {
+        let ok = match statement {
+            Statement::Assign(to, value) => {
+                if !score_local(scores, to, weight) { return false; }
+                match value {
+                    Rvalue::Operand(a) => score_operand(scores, a, weight),
+                    Rvalue::Unary(_, ty, a) => scalar(ty) && score_operand(scores, a, weight),
+                    Rvalue::Binary(_, ty, a, b) => scalar(ty) &&
+                        score_operand(scores, a, weight) && score_operand(scores, b, weight),
+                    Rvalue::Cast(from, to, a) | Rvalue::TruncatingCast(from, to, a) |
+                    Rvalue::SaturatingCast(from, to, a) =>
+                        scalar(from) && scalar(to) && score_operand(scores, a, weight),
+                    _ => false,
+                }
+            }
+            Statement::Call(to, target, args) => {
+                // All parameter/local types were checked against the scalar set.
+                // A direct non-generic call cannot receive an address of a home.
+                // The normal word-return ABI writes X0 and we store that value.
+                let allowed = match target {
+                    FunctionRef::Function(_, generics) => generics.len() == 0,
+                    _ => false,
+                };
+                if !allowed || !score_local(scores, to, weight) { return false; }
+                for arg in args {
+                    if !score_operand(scores, arg, weight) { return false; }
+                }
+                true
+            }
+            Statement::Cond(test, t, f) => score_operand(scores, test, weight) &&
+                score_body(scores, &t, weight) && score_body(scores, &f, weight),
+            Statement::Switch(test, arms, otherwise) => {
+                if !score_operand(scores, test, weight) { return false; }
+                for arm in arms {
+                    if !score_body(scores, &arm.body, weight) { return false; }
+                }
+                score_body(scores, &otherwise, weight)
+            }
+            Statement::Block(inner) => score_body(scores, &inner, weight),
+            Statement::Loop(inner) => score_body(scores, &inner, weight.saturating_mul(8).min(64)),
+            Statement::Return(value) => score_operand(scores, value, weight),
+            Statement::Exit(_) | Statement::Abort(_) | Statement::Unreachable => true,
+            _ => false,
+        };
+        if !ok { return false; }
+    }
+    true
+}
+
+#[partial]
+pub fn plan(func: &Function<'_>) -> Plan {
+    let mut types: Vec<Ty> = Vec::new();
+    for ty in func.parameters.clone() { types.push(ty); }
+    for ty in func.variables.clone() { types.push(ty); }
+    let mut registers = vec![None; types.len()];
+    let mut scores = vec![0u64; types.len()];
+    if func.generics.parameter_count != 0 || !matches!(&func.entry, Entry::Start) || !scalar(func.result) {
+        return Plan { registers, used: 0 };
+    }
+    for ty in &types {
+        if !scalar(*ty) { return Plan { registers, used: 0 }; }
+    }
+    if !score_body(&mut scores, &func.body, 1) {
+        return Plan { registers, used: 0 };
+    }
+
+    // Fixed allocation over the entire function makes branch joins simple.
+    // Loop-weighted accesses select hot values; remaining locals stay spilled.
+    let mut used = 0usize;
+    while used < REGISTER_COUNT {
+        let mut best: Option<usize> = None;
+        let mut best_score = MIN_SCORE.wrapping_sub(1);
+        for (index, score) in scores.iter().enumerate() {
+            if *score > best_score && types.get(index).copied() != Some(Ty::Unit) &&
+                registers.get(index).copied().flatten().is_none() {
+                best = Some(index);
+                best_score = *score;
+            }
+        }
+        let Some(index) = best else { break; };
+        if let Some(slot) = registers.get_mut(index) {
+            *slot = Some(X19.wrapping_add(used as u32));
+        }
+        used = used.wrapping_add(1);
+    }
+    Plan { registers, used }
+}
