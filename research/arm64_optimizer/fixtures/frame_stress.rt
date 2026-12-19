@@ -1,0 +1,50 @@
+#![dialect(Rust)]
+
+fn change(value: &mut u64, seed: u64) -> u64 {
+    let prior = *value;
+    *value = (prior + seed + 1) % 10000019;
+    prior
+}
+
+fn traffic(seed: u64) -> u64 {
+    let mut pad = [0u8; 640];
+    let mut words = [0u64; 37];
+    let mut half = [0u16; 7];
+    let mut quad = [0u32; 11];
+    let mut sum = seed % 10000019;
+    for i in 0..pad.len() {
+        pad[i] = ((i as u64 + seed) % 251) as u8;
+    }
+    for i in 0..words.len() {
+        words[i] = (seed + (i as u64) * 31) % 10000019;
+    }
+    for i in 0..half.len() { half[i] = (i as u16) * 912 + 17; }
+    for i in 0..quad.len() { quad[i] = (i as u32) * 13331 + 19; }
+    for i in 0..pad.len() {
+        let j = i % words.len();
+        let k = i % half.len();
+        let t = i % quad.len();
+        let byte = pad[i] as u64;
+        let initial = words[j];
+        let old = change(&mut words[j], byte);
+        let adjusted = words[j];
+        if (i + (seed % 23) as usize) % 3 == 0 {
+            pad[i] = ((byte + initial) % 251) as u8;
+            half[k] = (half[k] as u64 + byte) as u16;
+        } else {
+            pad[i] = ((byte + adjusted) % 251) as u8;
+            quad[t] = (quad[t] as u64 + adjusted) as u32;
+        }
+        // Re-read after call, store, and branch join. Mixed-size values truncate.
+        sum = (sum + old + words[j] + pad[i] as u64 + half[k] as u64 + quad[t] as u64) % 10000019;
+    }
+    for value in pad { sum = (sum + value as u64) % 10000019; }
+    for value in words { sum = (sum + value) % 10000019; }
+    sum
+}
+
+fn main() {
+    let raw = std::env::args().nth(1).unwrap();
+    let seed = raw.parse::<u64>().unwrap() % 10000019;
+    println!("{}", traffic(seed));
+}

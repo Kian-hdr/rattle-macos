@@ -2403,6 +2403,7 @@ pub fn compile_function(
     ctx.b.emit(stp_pre(FP, LR, SP, -2));
     ctx.b.emit(mov_sp(FP, SP));
     ctx.b.sub_const(SP, SP, frame_total);
+    ctx.b.begin_frame(frame_total);
     ctx.b.store_at(Width::B64, RES_REG, FP, -8);
 
     let reg_params = param_count.min(6);

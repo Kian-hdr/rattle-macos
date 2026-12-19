@@ -1,0 +1,54 @@
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌%◌, ◌<◌, ◌≤◌
+from native.Bool use leb, ltb, eqb
+from std.Bool use cond
+from std.Logic use ◌≢◌
+from std.Path use ◌≡◌
+
+-- Frame addressing: SP is fixed in the emitted body.
+pub rebase-address : (sp fp frame depth : ℕ) → fp ≡ sp + frame → depth ≤ frame →
+  fp - depth ≡ sp + (frame - depth)
+rebase-address sp fp frame depth relation inside = omega (relation, inside)
+
+-- A scaled unsigned immediate must represent exactly the selected displacement.
+pub scaled-rebase : (sp fp frame depth width scaled : ℕ) → fp ≡ sp + frame → depth ≤ frame →
+  scaled * width ≡ frame - depth → fp - depth ≡ sp + scaled * width + 1
+scaled-rebase sp fp frame depth width scaled relation inside exact = grind (rebase-address sp fp frame depth relation inside)
+
+-- Abstract byte memory model for a contiguous write. The relation to the emitter
+-- requires the audited ABI, unchanged frame base, and ordinary nonvolatile memory.
+abbrev pub write-region : (ℕ → ℕ) → ℕ → ℕ → (ℕ → ℕ) → ℕ → ℕ
+write-region memory start size bytes address =
+  cond (leb start address) (cond (ltb address (start + size)) (bytes (address - start)) (memory address)) (memory address)
+
+pub before-write : (memory : ℕ → ℕ) (start size : ℕ) (bytes : ℕ → ℕ) (address : ℕ) →
+  address < start → write-region memory start size bytes address ≡ memory address
+before-write memory start size bytes address before = grind_qf
+
+pub after-write : (memory : ℕ → ℕ) (start size : ℕ) (bytes : ℕ → ℕ) (address : ℕ) →
+  start + size ≤ address → write-region memory start size bytes address ≡ memory address
+after-write memory start size bytes address after = grind_qf
+
+pub cache-left-disjoint : (memory : ℕ → ℕ) (slot width start size : ℕ) (bytes : ℕ → ℕ) (address : ℕ) →
+  slot ≤ address → address < slot + width → slot + width ≤ start →
+  write-region memory start size bytes address ≡ memory address
+cache-left-disjoint memory slot width start size bytes address lo hi disjoint = before-write memory start size bytes address omega
+
+pub cache-right-disjoint : (memory : ℕ → ℕ) (slot width start size : ℕ) (bytes : ℕ → ℕ) (address : ℕ) →
+  slot ≤ address → address < slot + width → start + size ≤ slot →
+  write-region memory start size bytes address ≡ memory address
+cache-right-disjoint memory slot width start size bytes address lo hi disjoint = after-write memory start size bytes address omega
+
+-- A register-only instruction may invalidate its destination. A fact in a
+-- distinct source register remains true when memory is unchanged.
+abbrev pub write-register : (ℕ → ℕ) → ℕ → ℕ → ℕ → ℕ
+write-register registers dst value reg = cond (eqb dst reg) value (registers reg)
+
+pub other-register : (registers : ℕ → ℕ) (dst value reg : ℕ) → dst ≢ reg →
+  write-register registers dst value reg ≡ registers reg
+other-register registers dst value reg distinct = grind_qf
+
+-- A frame fact records the low bits in memory. A load and an explicit
+-- zero-extension (or 64-bit copy) yield that same value.
+pub forwarded-value : (cached register memoryWord modulus : ℕ) → cached ≡ register →
+  memoryWord ≡ cached % modulus → memoryWord ≡ register % modulus
+forwarded-value cached register memoryWord modulus unchanged stored = grind
