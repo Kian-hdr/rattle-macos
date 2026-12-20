@@ -25,9 +25,12 @@ pub enum Value {
     SaturatingCast(Ty, Ty, Operand),
 }
 
-fn available(operand: Operand, ready: &[bool]) -> bool {
+fn available(operand: Operand, types: &[Ty], ready: &[bool]) -> bool {
     match operand {
-        Operand::Copy(local) => ready.get(local as usize).copied().unwrap_or(false),
+        Operand::Copy(local) => {
+            let Some(ty) = types.get(local as usize).copied() else { return false; };
+            scalar(ty) && ready.get(local as usize).copied().unwrap_or(false)
+        }
         Operand::Constant(ty, _) => scalar(ty),
         Operand::WideConstant(..) => false,
     }
@@ -41,18 +44,18 @@ pub fn remap_operand(operand: Operand, mapping: &[Operand]) -> Option<Operand> {
 }
 
 impl Value {
-    fn parse(value: &Rvalue<'_>, ready: &[bool]) -> Option<Self> {
+    fn parse(value: &Rvalue<'_>, types: &[Ty], ready: &[bool]) -> Option<Self> {
         match value {
-            Rvalue::Operand(a) if available(*a, ready) => Some(Self::Copy(*a)),
-            Rvalue::Unary(op, ty, a) if scalar(*ty) && available(*a, ready) =>
+            Rvalue::Operand(a) if available(*a, types, ready) => Some(Self::Copy(*a)),
+            Rvalue::Unary(op, ty, a) if scalar(*ty) && available(*a, types, ready) =>
                 Some(Self::Unary(*op, *ty, *a)),
-            Rvalue::Binary(op, ty, a, b) if scalar(*ty) && available(*a, ready) && available(*b, ready) =>
+            Rvalue::Binary(op, ty, a, b) if scalar(*ty) && available(*a, types, ready) && available(*b, types, ready) =>
                 Some(Self::Binary(*op, *ty, *a, *b)),
-            Rvalue::Cast(from, to, a) if scalar(*from) && scalar(*to) && available(*a, ready) =>
+            Rvalue::Cast(from, to, a) if scalar(*from) && scalar(*to) && available(*a, types, ready) =>
                 Some(Self::Cast(*from, *to, *a)),
-            Rvalue::TruncatingCast(from, to, a) if scalar(*from) && scalar(*to) && available(*a, ready) =>
+            Rvalue::TruncatingCast(from, to, a) if scalar(*from) && scalar(*to) && available(*a, types, ready) =>
                 Some(Self::TruncatingCast(*from, *to, *a)),
-            Rvalue::SaturatingCast(from, to, a) if scalar(*from) && scalar(*to) && available(*a, ready) =>
+            Rvalue::SaturatingCast(from, to, a) if scalar(*from) && scalar(*to) && available(*a, types, ready) =>
                 Some(Self::SaturatingCast(*from, *to, *a)),
             _ => None,
         }
@@ -106,24 +109,26 @@ impl Plan {
 }
 
 #[partial]
-fn collect(body: &Body<'_>, ready: &mut [bool], assignments: &mut Vec<Assignment>, returned: &mut Option<Operand>) -> bool {
+fn collect(body: &Body<'_>, types: &[Ty], ready: &mut [bool], assignments: &mut Vec<Assignment>, returned: &mut Option<Operand>) -> bool {
     for statement in body.clone() {
         if returned.is_some() { return false; }
         match statement {
             Statement::Assign(to, value) => {
                 if assignments.len() >= MAX_ASSIGNMENTS { return false; }
-                let Some(value) = Value::parse(&value, ready) else { return false; };
+                let Some(ty) = types.get(to as usize).copied() else { return false; };
+                if !scalar(ty) { return false; }
+                let Some(value) = Value::parse(&value, types, ready) else { return false; };
                 let Some(slot) = ready.get_mut(to as usize) else { return false; };
                 *slot = true;
                 assignments.push(Assignment { to, value });
             }
             Statement::Return(value) => {
-                if !available(value, ready) { return false; }
+                if !available(value, types, ready) { return false; }
                 *returned = Some(value);
             }
             // A block with no admitted jump/exit is just its straight-line body.
             Statement::Block(inner) => {
-                if !collect(&inner, ready, assignments, returned) { return false; }
+                if !collect(&inner, types, ready, assignments, returned) { return false; }
             }
             _ => return false,
         }
@@ -139,8 +144,9 @@ pub fn plan(func: &Function<'_>) -> Option<Plan> {
     let mut types: Vec<Ty> = Vec::new();
     for ty in func.parameters.clone() { if !scalar(ty) { return None; } types.push(ty); }
     let parameter_count = types.len();
-    for ty in func.variables.clone() { if !scalar(ty) { return None; } types.push(ty); }
-    if types.len() > MAX_LOCALS { return None; }
+    // Lowering adds unused scratch locals, including pointers. Admit only
+    // the referenced, initialized scalar prefix after collecting the body.
+    for ty in func.variables.clone() { types.push(ty); }
     let mut ready = vec![false; types.len()];
     let mut index = 0usize;
     while index < parameter_count {
@@ -149,7 +155,14 @@ pub fn plan(func: &Function<'_>) -> Option<Plan> {
     }
     let mut assignments = Vec::new();
     let mut returned = None;
-    if !collect(&func.body, &mut ready, &mut assignments, &mut returned) { return None; }
+    if !collect(&func.body, &types, &mut ready, &mut assignments, &mut returned) { return None; }
+    let mut used = parameter_count;
+    for (i, initialized) in ready.iter().enumerate() {
+        if *initialized { used = used.max(i.wrapping_add(1)); }
+    }
+    if used > MAX_LOCALS { return None; }
+    types.truncate(used);
+    for ty in &types { if !scalar(*ty) { return None; } }
     Some(Plan { types, parameter_count, result_ty: func.result, assignments, returned: returned? })
 }
 
