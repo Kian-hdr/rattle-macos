@@ -7,6 +7,7 @@ p.add_argument('--baseline-proof',type=Path,required=True)
 p.add_argument('--candidate-proof',type=Path,required=True)
 p.add_argument('--regalloc-proof',type=Path)
 p.add_argument('--rust-reference',type=Path,help='Same-source Rust executable for the reference kernel')
+p.add_argument('--rust-optimized',type=Path,help='Same-source Rust executable for the optimized kernel')
 p.add_argument('--pressure',action='append',default=[],metavar='NAME=PATH',help='Verified pressure or matched Rust executable')
 p.add_argument('--output',type=Path,required=True)
 a=p.parse_args();a.output.mkdir(parents=True,exist_ok=False)
@@ -17,7 +18,7 @@ if a.regalloc_proof:
 for source,folder in stages:
  for kind in ('reference','optimized'):
   programs[source+'_'+kind]=folder/kind/'build/kernel'
-programs['rust_optimized_same_source']=a.baseline_proof/'optimized/kernel-rust'
+programs['rust_optimized_same_source']=a.rust_optimized or a.baseline_proof/'optimized/kernel-rust'
 if a.rust_reference:
  programs['rust_reference_same_source']=a.rust_reference
 for item in a.pressure:
