@@ -29,7 +29,9 @@ fn scalar(ty: Ty) -> bool {
                 IntTy::I8 | IntTy::I16 | IntTy::I32 | IntTy::I64))
 }
 
-fn score_local(scores: &mut [u64], local: Local, weight: u64) -> bool {
+fn score_local(types: &[Ty], scores: &mut [u64], local: Local, weight: u64) -> bool {
+    let Some(ty) = types.get(local as usize).copied() else { return false; };
+    if !scalar(ty) { return false; }
     if let Some(score) = scores.get_mut(local as usize) {
         *score = score.saturating_add(weight);
         true
@@ -38,28 +40,28 @@ fn score_local(scores: &mut [u64], local: Local, weight: u64) -> bool {
     }
 }
 
-fn score_operand(scores: &mut [u64], operand: Operand, weight: u64) -> bool {
+fn score_operand(types: &[Ty], scores: &mut [u64], operand: Operand, weight: u64) -> bool {
     match operand {
-        Operand::Copy(local) => score_local(scores, local, weight),
+        Operand::Copy(local) => score_local(types, scores, local, weight),
         Operand::Constant(ty, _) => scalar(ty),
         Operand::WideConstant(..) => false,
     }
 }
 
 #[partial]
-fn score_body(scores: &mut [u64], body: &Body<'_>, weight: u64) -> bool {
+fn score_body(types: &[Ty], scores: &mut [u64], body: &Body<'_>, weight: u64) -> bool {
     for statement in body.clone() {
         let ok = match statement {
             Statement::Assign(to, value) => {
-                if !score_local(scores, to, weight) { return false; }
+                if !score_local(types, scores, to, weight) { return false; }
                 match value {
-                    Rvalue::Operand(a) => score_operand(scores, a, weight),
-                    Rvalue::Unary(_, ty, a) => scalar(ty) && score_operand(scores, a, weight),
+                    Rvalue::Operand(a) => score_operand(types, scores, a, weight),
+                    Rvalue::Unary(_, ty, a) => scalar(ty) && score_operand(types, scores, a, weight),
                     Rvalue::Binary(_, ty, a, b) => scalar(ty) &&
-                        score_operand(scores, a, weight) && score_operand(scores, b, weight),
+                        score_operand(types, scores, a, weight) && score_operand(types, scores, b, weight),
                     Rvalue::Cast(from, to, a) | Rvalue::TruncatingCast(from, to, a) |
                     Rvalue::SaturatingCast(from, to, a) =>
-                        scalar(from) && scalar(to) && score_operand(scores, a, weight),
+                        scalar(from) && scalar(to) && score_operand(types, scores, a, weight),
                     _ => false,
                 }
             }
@@ -71,24 +73,24 @@ fn score_body(scores: &mut [u64], body: &Body<'_>, weight: u64) -> bool {
                     FunctionRef::Function(_, generics) => generics.len() == 0,
                     _ => false,
                 };
-                if !allowed || !score_local(scores, to, weight) { return false; }
+                if !allowed || !score_local(types, scores, to, weight) { return false; }
                 for arg in args {
-                    if !score_operand(scores, arg, weight) { return false; }
+                    if !score_operand(types, scores, arg, weight) { return false; }
                 }
                 true
             }
-            Statement::Cond(test, t, f) => score_operand(scores, test, weight) &&
-                score_body(scores, &t, weight) && score_body(scores, &f, weight),
+            Statement::Cond(test, t, f) => score_operand(types, scores, test, weight) &&
+                score_body(types, scores, &t, weight) && score_body(types, scores, &f, weight),
             Statement::Switch(test, arms, otherwise) => {
-                if !score_operand(scores, test, weight) { return false; }
+                if !score_operand(types, scores, test, weight) { return false; }
                 for arm in arms {
-                    if !score_body(scores, &arm.body, weight) { return false; }
+                    if !score_body(types, scores, &arm.body, weight) { return false; }
                 }
-                score_body(scores, &otherwise, weight)
+                score_body(types, scores, &otherwise, weight)
             }
-            Statement::Block(inner) => score_body(scores, &inner, weight),
-            Statement::Loop(inner) => score_body(scores, &inner, weight.saturating_mul(8).min(64)),
-            Statement::Return(value) => score_operand(scores, value, weight),
+            Statement::Block(inner) => score_body(types, scores, &inner, weight),
+            Statement::Loop(inner) => score_body(types, scores, &inner, weight.saturating_mul(8).min(64)),
+            Statement::Return(value) => score_operand(types, scores, value, weight),
             Statement::Exit(_) | Statement::Abort(_) | Statement::Unreachable => true,
             _ => false,
         };
@@ -107,10 +109,12 @@ pub fn plan(func: &Function<'_>) -> Plan {
     if func.generics.parameter_count != 0 || !matches!(&func.entry, Entry::Start) || !scalar(func.result) {
         return Plan { registers, used: 0 };
     }
-    for ty in &types {
-        if !scalar(*ty) { return Plan { registers, used: 0 }; }
+    // Lowering reserves pointer-typed scratch locals even when unused.
+    // Restrict actual parameters and every referenced local, not dormant slots.
+    for ty in func.parameters.clone() {
+        if !scalar(ty) { return Plan { registers, used: 0 }; }
     }
-    if !score_body(&mut scores, &func.body, 1) {
+    if !score_body(&types, &mut scores, &func.body, 1) {
         return Plan { registers, used: 0 };
     }
 
