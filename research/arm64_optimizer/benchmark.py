@@ -16,6 +16,7 @@ HERE = Path(__file__).resolve().parent
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument('--baseline-port', type=Path, required=True)
 p.add_argument('--candidate-port', type=Path, required=True)
+p.add_argument('--regalloc-port', type=Path, help='Independent register-allocation stage')
 p.add_argument('--benchmark-repo', type=Path, required=True)
 p.add_argument('--fixtures', type=Path, required=True)
 p.add_argument('--source', type=Path, required=True)
@@ -59,6 +60,8 @@ def build(name, source, port=None):
     proc.check_returncode()
 
 build('baseline', a.source, a.baseline_port)
+if a.regalloc_port:
+    build('regalloc', a.source, a.regalloc_port)
 build('candidate', a.source, a.candidate_port)
 build('rust_same_source', a.source)
 if a.fused_source:
@@ -87,7 +90,7 @@ man=json.loads((a.benchmark_repo/'data/long_manifest.json').read_text())
 for scale,reps in [('large',a.large_reps),('long',a.long_reps)]:
     if not reps:continue
     # Long measurements keep the matched-source compiler comparison and combined candidate.
-    names=[n for n in programs if scale=='large' or n in ('baseline','candidate','rust_same_source','candidate_fused')]
+    names=[n for n in programs if scale=='large' or n in ('baseline','regalloc','candidate','rust_same_source','candidate_fused')]
     rows=[]
     for kind in ('invoice','access_log','telemetry'):
         if scale=='large':rows.append((kind,a.fixtures/(kind+'_large.jsonl'),a.fixtures/(kind+'_large.maintenance.expected.jsonl'),512))

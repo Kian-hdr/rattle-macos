@@ -1,0 +1,19 @@
+#[total]
+pub fn heavy(a:u64,b:u64)->u64
+    requires { a < 10000019 }
+    requires { b < 10000019 }
+    ensures { result ≡ a * 89 + b * 108 }
+{
+    (a*2+b*3)+(a*5+b*7)+(a*11+b*13)+(a*17+b*19)+(a*23+b*29)+(a*31+b*37)
+}
+
+#[total]
+fn main()->u8 {
+    let mut i=0u64;
+    let mut state=1u64;
+    while i<5000000 {
+        state=heavy(state,(i+3)%10000019)%10000019;
+        i+=1;
+    }
+    if state==2730149 {0} else {1}
+}

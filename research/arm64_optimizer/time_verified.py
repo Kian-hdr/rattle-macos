@@ -5,13 +5,21 @@ from pathlib import Path
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--baseline-proof',type=Path,required=True)
 p.add_argument('--candidate-proof',type=Path,required=True)
+p.add_argument('--regalloc-proof',type=Path)
+p.add_argument('--pressure',action='append',default=[],metavar='NAME=PATH',help='Verified pressure or matched Rust executable')
 p.add_argument('--output',type=Path,required=True)
 a=p.parse_args();a.output.mkdir(parents=True,exist_ok=False)
 programs={}
-for source,folder in [('baseline',a.baseline_proof),('candidate',a.candidate_proof)]:
+stages=[('baseline',a.baseline_proof),('candidate',a.candidate_proof)]
+if a.regalloc_proof:
+ stages.insert(1,('regalloc',a.regalloc_proof))
+for source,folder in stages:
  for kind in ('reference','optimized'):
   programs[source+'_'+kind]=folder/kind/'build/kernel'
 programs['rust_optimized_same_source']=a.baseline_proof/'optimized/kernel-rust'
+for item in a.pressure:
+ name, path=item.split('=',1)
+ programs['pressure_'+name]=Path(path)
 records=[]
 for rep in range(5):
  order=list(programs);random.Random(86310+rep).shuffle(order)

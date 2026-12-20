@@ -1,0 +1,5 @@
+from RattleGenerated.Prelude use ThisTarget, ◌≤◌, ◌<◌, ◌-◌
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Rattle.pressure_bench.crate.given use main-given
+abbrev pub main {𝓁} : main-given {𝓁, _}
+main = record { loop-i = λ now. (now.i ≤ 5000000) × (now.state < 10000019); loop-i-measure = λ now. 5000000 - now.i; }

@@ -1,0 +1,124 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.pressure_bench.crate.needs use
+  heavy-overflow_mul-result-goal,
+  heavy-overflow_mul-result-2-goal,
+  heavy-overflow_add-result-goal,
+  heavy-overflow_mul-result-3-goal,
+  heavy-overflow_mul-result-4-goal,
+  heavy-overflow_add-result-2-goal,
+  heavy-overflow_add-result-3-goal,
+  heavy-overflow_mul-result-5-goal,
+  heavy-overflow_mul-result-6-goal,
+  heavy-overflow_add-result-4-goal,
+  heavy-overflow_add-result-5-goal,
+  heavy-overflow_mul-result-7-goal,
+  heavy-overflow_mul-result-8-goal,
+  heavy-overflow_add-result-6-goal,
+  heavy-overflow_add-result-7-goal,
+  heavy-overflow_mul-result-9-goal,
+  heavy-overflow_mul-result-10-goal,
+  heavy-overflow_add-result-8-goal,
+  heavy-overflow_add-result-9-goal,
+  heavy-overflow_mul-result-11-goal,
+  heavy-overflow_mul-result-12-goal,
+  heavy-overflow_add-result-10-goal,
+  heavy-overflow_add-result-11-goal,
+  heavy-returns-goal,
+  main-loop-i-init-goal,
+  main-overflow_add-state-goal,
+  main-heavy-requires-goal,
+  main-overflow_add-i-goal,
+  main-loop-i-preserved-goal,
+  main-loop-i-smaller-goal
+
+pub heavy-overflow_mul-result {𝓁} : heavy-overflow_mul-result-goal {𝓁}
+heavy-overflow_mul-result known = grind_qf
+
+pub heavy-overflow_mul-result-2 {𝓁} : heavy-overflow_mul-result-2-goal {𝓁}
+heavy-overflow_mul-result-2 known = grind_qf
+
+pub heavy-overflow_add-result {𝓁} : heavy-overflow_add-result-goal {𝓁}
+heavy-overflow_add-result known = grind_qf
+
+pub heavy-overflow_mul-result-3 {𝓁} : heavy-overflow_mul-result-3-goal {𝓁}
+heavy-overflow_mul-result-3 known = grind_qf
+
+pub heavy-overflow_mul-result-4 {𝓁} : heavy-overflow_mul-result-4-goal {𝓁}
+heavy-overflow_mul-result-4 known = grind_qf
+
+pub heavy-overflow_add-result-2 {𝓁} : heavy-overflow_add-result-2-goal {𝓁}
+heavy-overflow_add-result-2 known = grind_qf
+
+pub heavy-overflow_add-result-3 {𝓁} : heavy-overflow_add-result-3-goal {𝓁}
+heavy-overflow_add-result-3 known = grind_qf
+
+pub heavy-overflow_mul-result-5 {𝓁} : heavy-overflow_mul-result-5-goal {𝓁}
+heavy-overflow_mul-result-5 known = grind_qf
+
+pub heavy-overflow_mul-result-6 {𝓁} : heavy-overflow_mul-result-6-goal {𝓁}
+heavy-overflow_mul-result-6 known = grind_qf
+
+pub heavy-overflow_add-result-4 {𝓁} : heavy-overflow_add-result-4-goal {𝓁}
+heavy-overflow_add-result-4 known = grind_qf
+
+pub heavy-overflow_add-result-5 {𝓁} : heavy-overflow_add-result-5-goal {𝓁}
+heavy-overflow_add-result-5 known = grind_qf
+
+pub heavy-overflow_mul-result-7 {𝓁} : heavy-overflow_mul-result-7-goal {𝓁}
+heavy-overflow_mul-result-7 known = grind_qf
+
+pub heavy-overflow_mul-result-8 {𝓁} : heavy-overflow_mul-result-8-goal {𝓁}
+heavy-overflow_mul-result-8 known = grind_qf
+
+pub heavy-overflow_add-result-6 {𝓁} : heavy-overflow_add-result-6-goal {𝓁}
+heavy-overflow_add-result-6 known = grind_qf
+
+pub heavy-overflow_add-result-7 {𝓁} : heavy-overflow_add-result-7-goal {𝓁}
+heavy-overflow_add-result-7 known = grind_qf
+
+pub heavy-overflow_mul-result-9 {𝓁} : heavy-overflow_mul-result-9-goal {𝓁}
+heavy-overflow_mul-result-9 known = grind_qf
+
+pub heavy-overflow_mul-result-10 {𝓁} : heavy-overflow_mul-result-10-goal {𝓁}
+heavy-overflow_mul-result-10 known = grind_qf
+
+pub heavy-overflow_add-result-8 {𝓁} : heavy-overflow_add-result-8-goal {𝓁}
+heavy-overflow_add-result-8 known = grind_qf
+
+pub heavy-overflow_add-result-9 {𝓁} : heavy-overflow_add-result-9-goal {𝓁}
+heavy-overflow_add-result-9 known = grind_qf
+
+pub heavy-overflow_mul-result-11 {𝓁} : heavy-overflow_mul-result-11-goal {𝓁}
+heavy-overflow_mul-result-11 known = grind_qf
+
+pub heavy-overflow_mul-result-12 {𝓁} : heavy-overflow_mul-result-12-goal {𝓁}
+heavy-overflow_mul-result-12 known = grind_qf
+
+pub heavy-overflow_add-result-10 {𝓁} : heavy-overflow_add-result-10-goal {𝓁}
+heavy-overflow_add-result-10 known = grind_qf
+
+pub heavy-overflow_add-result-11 {𝓁} : heavy-overflow_add-result-11-goal {𝓁}
+heavy-overflow_add-result-11 known = grind_qf
+
+pub heavy-returns {𝓁} : heavy-returns-goal {𝓁}
+heavy-returns known = grind_qf
+
+pub main-loop-i-init {𝓁} : main-loop-i-init-goal {𝓁}
+main-loop-i-init known = grind_qf
+
+pub main-overflow_add-state {𝓁} : main-overflow_add-state-goal {𝓁}
+main-overflow_add-state known = grind_qf
+
+pub main-heavy-requires {𝓁} : main-heavy-requires-goal {𝓁}
+main-heavy-requires known = grind_qf
+
+pub main-overflow_add-i {𝓁} : main-overflow_add-i-goal {𝓁}
+main-overflow_add-i known = grind_qf
+
+pub main-loop-i-preserved {𝓁} : main-loop-i-preserved-goal {𝓁}
+main-loop-i-preserved known = grind_qf
+
+pub main-loop-i-smaller {𝓁} : main-loop-i-smaller-goal {𝓁}
+main-loop-i-smaller known = grind_qf
