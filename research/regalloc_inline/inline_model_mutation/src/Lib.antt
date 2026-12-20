@@ -1,0 +1,50 @@
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
+from native.Bool use eqb
+from std.Bool use cond
+from std.Logic use ◌≢◌
+from std.Path use ◌≡◌, refl
+
+-- An abstract pure scalar expression language. Unary/binary operator semantics
+-- are parameters: the emitter must reuse the exact original operation.
+pub data Expr : Type 0 where
+  arg : ℕ → Expr
+  literal : ℕ → Expr
+  unary : ℕ → Expr → Expr
+  binary : ℕ → Expr → Expr → Expr
+
+abbrev pub evaluate : (ℕ → ℕ) → (ℕ → ℕ → ℕ) → (ℕ → ℕ → ℕ → ℕ) → Expr → ℕ
+evaluate env u b (arg i) = env i
+evaluate env u b (literal n) = n
+evaluate env u b (unary op x) = u op (evaluate env u b x)
+evaluate env u b (binary op x y) = b op (evaluate env u b x) (evaluate env u b y)
+
+abbrev pub substitute : (ℕ → Expr) → Expr → Expr
+substitute actuals (arg i) = actuals (i + 1)
+substitute actuals (literal n) = literal n
+substitute actuals (unary op x) = unary op (substitute actuals x)
+substitute actuals (binary op x y) = binary op (substitute actuals x) (substitute actuals y)
+
+pub inline-evaluation : (env : ℕ → ℕ) (u : ℕ → ℕ → ℕ) (b : ℕ → ℕ → ℕ → ℕ)
+  (actuals : ℕ → Expr) (body : Expr) →
+  evaluate env u b (substitute actuals body) ≡ evaluate (λ i. evaluate env u b (actuals i)) u b body
+inline-evaluation env u b actuals (arg i) = refl
+inline-evaluation env u b actuals (literal n) = refl
+inline-evaluation env u b actuals (unary op x) = grind (inline-evaluation env u b actuals x)
+inline-evaluation env u b actuals (binary op x y) = grind (inline-evaluation env u b actuals x, inline-evaluation env u b actuals y)
+
+-- Offset all temporary homes into a window disjoint from caller locations.
+abbrev pub write : (ℕ → ℕ) → ℕ → ℕ → ℕ → ℕ
+write state destination value location = cond (eqb destination location) value (state location)
+
+pub scratch-separated : (base local caller : ℕ) → caller < base → base + local ≢ caller
+scratch-separated base local caller below = λ equal. absurd omega
+
+pub scratch-injective : (base a b : ℕ) → a ≢ b → base + a ≢ base + b
+scratch-injective base a b distinct = λ equal. distinct omega
+
+pub scratch-write : (state : ℕ → ℕ) (base local value : ℕ) → write state (base + local) value (base + local) ≡ value
+scratch-write state base local value = grind_qf
+
+pub caller-unchanged : (state : ℕ → ℕ) (base local caller value : ℕ) → caller < base →
+  write state (base + local) value caller ≡ state caller
+caller-unchanged state base local caller value below = grind (scratch-separated base local caller below)

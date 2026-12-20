@@ -16,6 +16,7 @@ mod buf;
 mod darwin;
 mod data;
 mod emit;
+mod leaf_inline;
 mod macho;
 mod ops;
 mod runtime;
@@ -129,6 +130,16 @@ pub fn compile_program(
         }
     }
 
+    // Pure direct leaf plans own only primitive MIR and have no dependence on
+    // the caller's generic environment. The native emitter can substitute them
+    // after the unchanged MIR verifier has established the program semantics.
+    let mut inline_plans = HashMap::new();
+    for (id, packed) in &funcs {
+        if let Some(plan) = leaf_inline::plan(&packed.get()) {
+            inline_plans.insert(*id, plan);
+        }
+    }
+
     let main_id = ItemId::root(main_crate).child("main");
     if !funcs.contains_key(&main_id.to_bits()) {
         return Err(format!("error: missing `{main_crate}::main`"));
@@ -203,6 +214,7 @@ pub fn compile_program(
                 &callee.args,
                 &mut interner,
                 &foreign_adapters,
+                &inline_plans,
             )?;
             code_items.push((key, buf));
         } else if key.kind == KIND_DESCRIPTOR {

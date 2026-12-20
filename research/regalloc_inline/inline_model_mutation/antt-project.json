@@ -1,0 +1,5 @@
+{
+  "name": "Arm64LeafInlining",
+  "mounts": {"std": "../../../antt/lib", "native": "../../../antt/lib/native"},
+  "native-extensions": ["nat"]
+}

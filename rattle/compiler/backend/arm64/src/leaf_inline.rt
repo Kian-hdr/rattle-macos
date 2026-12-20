@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Bounded direct-call inlining for straight-line primitive scalar MIR.
+//! Plans own operations and have no dependence on a callee's generic terms.
+
+use mir::{BinaryOp, Body, Entry, Function, FunctionRef, IntTy, Local, Operand, Rvalue, Statement, Ty, UnaryOp};
+use std::collections::HashMap;
+
+const MAX_LOCALS: usize = 16;
+const MAX_ASSIGNMENTS: usize = 6;
+
+pub fn scalar(ty: Ty) -> bool {
+    matches!(ty, Ty::Bool | Ty::Usize | Ty::Isize |
+        Ty::Int(IntTy::U8 | IntTy::U16 | IntTy::U32 | IntTy::U64 |
+                IntTy::I8 | IntTy::I16 | IntTy::I32 | IntTy::I64))
+}
+
+#[derive(Clone, Copy)]
+pub enum Value {
+    Copy(Operand),
+    Unary(UnaryOp, Ty, Operand),
+    Binary(BinaryOp, Ty, Operand, Operand),
+    Cast(Ty, Ty, Operand),
+    TruncatingCast(Ty, Ty, Operand),
+    SaturatingCast(Ty, Ty, Operand),
+}
+
+fn available(operand: Operand, ready: &[bool]) -> bool {
+    match operand {
+        Operand::Copy(local) => ready.get(local as usize).copied().unwrap_or(false),
+        Operand::Constant(ty, _) => scalar(ty),
+        Operand::WideConstant(..) => false,
+    }
+}
+
+pub fn remap_operand(operand: Operand, mapping: &[Operand]) -> Option<Operand> {
+    match operand {
+        Operand::Copy(local) => mapping.get(local as usize).copied(),
+        _ => Some(operand),
+    }
+}
+
+impl Value {
+    fn parse(value: &Rvalue<'_>, ready: &[bool]) -> Option<Self> {
+        match value {
+            Rvalue::Operand(a) if available(*a, ready) => Some(Self::Copy(*a)),
+            Rvalue::Unary(op, ty, a) if scalar(*ty) && available(*a, ready) =>
+                Some(Self::Unary(*op, *ty, *a)),
+            Rvalue::Binary(op, ty, a, b) if scalar(*ty) && available(*a, ready) && available(*b, ready) =>
+                Some(Self::Binary(*op, *ty, *a, *b)),
+            Rvalue::Cast(from, to, a) if scalar(*from) && scalar(*to) && available(*a, ready) =>
+                Some(Self::Cast(*from, *to, *a)),
+            Rvalue::TruncatingCast(from, to, a) if scalar(*from) && scalar(*to) && available(*a, ready) =>
+                Some(Self::TruncatingCast(*from, *to, *a)),
+            Rvalue::SaturatingCast(from, to, a) if scalar(*from) && scalar(*to) && available(*a, ready) =>
+                Some(Self::SaturatingCast(*from, *to, *a)),
+            _ => None,
+        }
+    }
+
+    pub fn remap<'a>(self, mapping: &[Operand]) -> Option<Rvalue<'a>> {
+        Some(match self {
+            Self::Copy(a) => Rvalue::Operand(remap_operand(a, mapping)?),
+            Self::Unary(op, ty, a) => Rvalue::Unary(op, ty, remap_operand(a, mapping)?),
+            Self::Binary(op, ty, a, b) => Rvalue::Binary(op, ty, remap_operand(a, mapping)?, remap_operand(b, mapping)?),
+            Self::Cast(from, to, a) => Rvalue::Cast(from, to, remap_operand(a, mapping)?),
+            Self::TruncatingCast(from, to, a) => Rvalue::TruncatingCast(from, to, remap_operand(a, mapping)?),
+            Self::SaturatingCast(from, to, a) => Rvalue::SaturatingCast(from, to, remap_operand(a, mapping)?),
+        })
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Assignment {
+    pub to: Local,
+    pub value: Value,
+}
+
+#[derive(Clone, Drop)]
+pub struct Plan {
+    pub types: Vec<Ty>,
+    pub parameter_count: usize,
+    pub result_ty: Ty,
+    pub assignments: Vec<Assignment>,
+    pub returned: Operand,
+}
+
+impl Plan {
+    /// The direct path needs no temporary frame slots. Its operands can only
+    /// refer to initially available parameters or constants.
+    pub fn direct_value(&self) -> Option<Value> {
+        if self.assignments.is_empty() {
+            return Some(Value::Copy(self.returned));
+        }
+        if self.assignments.len() == 1 {
+            if let Some(a) = self.assignments.get(0) {
+                if self.returned == Operand::Copy(a.to) { return Some(a.value); }
+            }
+        }
+        None
+    }
+
+    pub fn scratch_slots(&self) -> usize {
+        if self.direct_value().is_some() { 0 } else { self.types.len() }
+    }
+}
+
+#[partial]
+fn collect(body: &Body<'_>, ready: &mut [bool], assignments: &mut Vec<Assignment>, returned: &mut Option<Operand>) -> bool {
+    for statement in body.clone() {
+        if returned.is_some() { return false; }
+        match statement {
+            Statement::Assign(to, value) => {
+                if assignments.len() >= MAX_ASSIGNMENTS { return false; }
+                let Some(value) = Value::parse(&value, ready) else { return false; };
+                let Some(slot) = ready.get_mut(to as usize) else { return false; };
+                *slot = true;
+                assignments.push(Assignment { to, value });
+            }
+            Statement::Return(value) => {
+                if !available(value, ready) { return false; }
+                *returned = Some(value);
+            }
+            // A block with no admitted jump/exit is just its straight-line body.
+            Statement::Block(inner) => {
+                if !collect(&inner, ready, assignments, returned) { return false; }
+            }
+            _ => return false,
+        }
+    }
+    true
+}
+
+#[partial]
+pub fn plan(func: &Function<'_>) -> Option<Plan> {
+    if func.generics.parameter_count != 0 || !matches!(&func.entry, Entry::Start) || !scalar(func.result) {
+        return None;
+    }
+    let mut types: Vec<Ty> = Vec::new();
+    for ty in func.parameters.clone() { if !scalar(ty) { return None; } types.push(ty); }
+    let parameter_count = types.len();
+    for ty in func.variables.clone() { if !scalar(ty) { return None; } types.push(ty); }
+    if types.len() > MAX_LOCALS { return None; }
+    let mut ready = vec![false; types.len()];
+    let mut index = 0usize;
+    while index < parameter_count {
+        if let Some(flag) = ready.get_mut(index) { *flag = true; }
+        index = index.wrapping_add(1);
+    }
+    let mut assignments = Vec::new();
+    let mut returned = None;
+    if !collect(&func.body, &mut ready, &mut assignments, &mut returned) { return None; }
+    Some(Plan { types, parameter_count, result_ty: func.result, assignments, returned: returned? })
+}
+
+#[partial]
+pub fn max_scratch(body: &Body<'_>, plans: &HashMap<u64, Plan>) -> usize {
+    let mut maximum = 0usize;
+    for statement in body.clone() {
+        match statement {
+            Statement::Call(_, FunctionRef::Function(id, generics), args) => {
+                if generics.len() == 0 {
+                    if let Some(plan) = plans.get(&id.to_bits()) {
+                        if args.len() == plan.parameter_count { maximum = maximum.max(plan.scratch_slots()); }
+                    }
+                }
+            }
+            Statement::WithStorage(_, _, inner) | Statement::WithWitness(_, _, _, _, inner) |
+            Statement::Block(inner) | Statement::Loop(inner) => {
+                maximum = maximum.max(max_scratch(&inner, plans));
+            }
+            Statement::Cond(_, t, f) => {
+                maximum = maximum.max(max_scratch(&t, plans)).max(max_scratch(&f, plans));
+            }
+            Statement::Switch(_, arms, otherwise) => {
+                for arm in arms { maximum = maximum.max(max_scratch(&arm.body, plans)); }
+                maximum = maximum.max(max_scratch(&otherwise, plans));
+            }
+            _ => {}
+        }
+    }
+    maximum
+}

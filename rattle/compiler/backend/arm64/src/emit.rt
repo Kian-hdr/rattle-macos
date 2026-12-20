@@ -9,6 +9,7 @@ use crate::data::Interner;
 use crate::ops::*;
 use crate::runtime::{is_word_type, rt_key};
 use crate::scalar_alloc;
+use crate::leaf_inline;
 use base::ItemId;
 use foreign::Crossing;
 use layout::{Concrete, Environment, Types, View};
@@ -124,6 +125,7 @@ struct FnCtx<'a, 'b> {
     env: Environment,
     interner: &'a mut Interner,
     foreign_adapters: &'a HashMap<u64, Crossing>,
+    inline_plans: &'a HashMap<u64, leaf_inline::Plan>,
     homes: Vec<Home>,
     result_ty: Concrete,
     result_size: u64,
@@ -135,9 +137,80 @@ struct FnCtx<'a, 'b> {
     scratch_depth: u64,
     allocated_count: usize,
     save_base: u64,
+    inline_base: u64,
+    inline_slots: usize,
 }
 
 impl<'a, 'b> FnCtx<'a, 'b> {
+    /// Inline a small admitted leaf without changing its MIR value semantics.
+    /// The fallback call remains available until every type and slot check
+    /// succeeds. No call or side effect is accepted inside an inline plan.
+    #[partial]
+    fn try_inline_call(&mut self, to: Local, target: &FunctionRef<'_>, args: &[Operand]) -> Result<bool, String> {
+        let FunctionRef::Function(id, generics) = target else { return Ok(false); };
+        if generics.len() != 0 { return Ok(false); }
+        let Some(plan) = self.inline_plans.get(&id.to_bits()).cloned() else { return Ok(false); };
+        if args.len() != plan.parameter_count { return Ok(false); }
+        let result_home = self.home(to);
+        if !matches!(self.types.view(result_home.ty), View::Scalar(ty) if ty == plan.result_ty) {
+            return Ok(false);
+        }
+        for (index, arg) in args.iter().enumerate() {
+            let actual = self.operand_ty(*arg)?;
+            let Some(expected) = plan.types.get(index).copied() else { return Ok(false); };
+            if !matches!(self.types.view(actual), View::Scalar(ty) if ty == expected) {
+                return Ok(false);
+            }
+        }
+
+        // One expression can use the caller arguments directly, with no extra
+        // frame or register state. The existing emitter reads operands before
+        // writing the destination (including allocated caller locals).
+        if let Some(value) = plan.direct_value() {
+            let Some(remapped) = value.remap(args) else { return Ok(false); };
+            self.emit_assign(to, &remapped)?;
+            return Ok(true);
+        }
+
+        // Longer straight-line leaves use a disjoint, pre-sized scratch window.
+        // All arguments are copied before the first assignment, matching the
+        // value-argument ABI even when a caller local is also the return target.
+        if plan.scratch_slots() > self.inline_slots { return Ok(false); }
+        let original_count = self.homes.len();
+        if original_count > (u32::MAX as usize).wrapping_sub(plan.types.len()) {
+            return Ok(false);
+        }
+        let mut temporary: Vec<Home> = Vec::with_capacity(plan.types.len());
+        let mut mapping: Vec<Operand> = Vec::with_capacity(plan.types.len());
+        for (index, ty) in plan.types.iter().enumerate() {
+            let concrete = self.resolve_ty(*ty)?;
+            let layout = self.types.layout(concrete).map_err(|_| String::from("arm64: inline layout failed"))?;
+            if layout.size() == 0 || layout.size() > 8 || !is_word_type(self.types, concrete) {
+                return Ok(false);
+            }
+            let depth = self.inline_base.wrapping_add((index as u64).wrapping_mul(8));
+            temporary.push(Home { depth, size: layout.size(), align: layout.align(), ty: concrete, is_word: true, register: None });
+            mapping.push(Operand::Copy(original_count.wrapping_add(index) as Local));
+        }
+        self.homes.extend(temporary);
+        for (index, arg) in args.iter().enumerate() {
+            self.load_word(*arg, X0);
+            self.store_word(original_count.wrapping_add(index) as Local, X0);
+        }
+        for assignment in &plan.assignments {
+            let remapped = assignment.value.remap(&mapping)
+                .ok_or_else(|| String::from("arm64: invalid admitted inline operand"))?;
+            let destination = original_count.wrapping_add(assignment.to as usize) as Local;
+            self.emit_assign(destination, &remapped)?;
+        }
+        let returned = leaf_inline::remap_operand(plan.returned, &mapping)
+            .ok_or_else(|| String::from("arm64: invalid admitted inline return"))?;
+        self.load_word(returned, X0);
+        self.homes.truncate(original_count);
+        self.store_word(to, X0);
+        Ok(true)
+    }
+
     fn load_generic_table(&mut self, arg: GenericArg, rd: u32) -> Result<(), String> {
         match arg {
             GenericArg::Known(idx) => {
@@ -2105,6 +2178,9 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                     for a in args.clone() {
                         arg_ops.push(a);
                     }
+                    if self.try_inline_call(to, &fref, &arg_ops)? {
+                        continue;
+                    }
                     // Pre-materialize any non-word constant args into stack slots
                     let mut const_depths: Vec<Option<u64>> = Vec::with_capacity(arg_ops.len());
                     let mut ai: usize = 0;
@@ -2335,6 +2411,7 @@ pub fn compile_function(
     generic_args: &[Concrete],
     interner: &mut Interner,
     foreign_adapters: &HashMap<u64, Crossing>,
+    inline_plans: &HashMap<u64, leaf_inline::Plan>,
 ) -> Result<CodeBuf, String> {
     let env = types
         .instantiate(&func.generics, generic_args)
@@ -2400,6 +2477,11 @@ pub fn compile_function(
     let mut max_depth = cursor;
     let mut max_call_extra: u64 = 0;
     measure_body(types, &env, &func.body, cursor, &mut max_depth, &mut max_call_extra);
+    let inline_slots = leaf_inline::max_scratch(&func.body, inline_plans);
+    let inline_base = align_up(max_depth.wrapping_add(8), 8);
+    if inline_slots > 0 {
+        max_depth = inline_base.wrapping_add((inline_slots.wrapping_sub(1) as u64).wrapping_mul(8));
+    }
     let save_base = align_up(max_depth.wrapping_add(8), 8);
     if allocation.used > 0 {
         max_depth = save_base.wrapping_add((allocation.used.wrapping_sub(1) as u64).wrapping_mul(8));
@@ -2417,6 +2499,7 @@ pub fn compile_function(
         env,
         interner,
         foreign_adapters,
+        inline_plans,
         homes,
         result_ty,
         result_size,
@@ -2427,6 +2510,8 @@ pub fn compile_function(
         scratch_depth,
         allocated_count: allocation.used,
         save_base,
+        inline_base,
+        inline_slots,
     };
 
     // ---- Prologue: stack limit check + frame setup + save RES_REG & X0..X5 + copy params to homes
