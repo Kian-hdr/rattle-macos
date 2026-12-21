@@ -257,10 +257,13 @@ impl<'a, 'b> FnCtx<'a, 'b> {
             if w != Width::B64 || reg != rs {
                 self.b.emit(uxt(w, reg, rs));
             }
+            // Keep the value in the allocated register. Memory readers spill first.
+            return;
         }
         if h.size > 0 {
             let w = Width::from_bytes(h.size);
             self.b.store_at(w, rs, FP, neg_off(h.depth));
+            self.b.park_frame_copy(rs, neg_off(h.depth), w);
         }
     }
 
@@ -2087,6 +2090,8 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                     if let (Operand::Copy(al), Operand::Copy(bl)) = (*a_op, *b_op) {
                         let ah = self.home(al);
                         let bh = self.home(bl);
+                        self.spill_allocated(al);
+                        self.spill_allocated(bl);
                         let mut i: u64 = 0;
                         while i < count {
                             let off = i.wrapping_mul(lsz) as i64;
@@ -2115,6 +2120,7 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                                 let sty = self.operand_ty(*splat_op)?;
                                 if matches!(self.types.view(sty), View::Simd(..)) {
                                     if let Operand::Copy(sl) = *splat_op {
+                                        self.spill_allocated(sl);
                                         let sh = self.home(sl);
                                         self.b.load_at(lw, X0, FP, neg_off(sh.depth).wrapping_add(off));
                                     }

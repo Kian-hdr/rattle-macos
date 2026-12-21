@@ -116,6 +116,8 @@ pub struct CodeBuf {
     frame_bytes: u64,
     /// Straight-line frame-slot facts for X0..X14. X15 is address scratch.
     frame_values: [Option<FrameValue>; 15],
+    /// Next caller-saved register used to keep a just-stored frame word live.
+    park_next: u32,
 }
 
 impl CodeBuf {
@@ -127,6 +129,7 @@ impl CodeBuf {
             patches: Vec::new(),
             frame_bytes: 0,
             frame_values: [None; 15],
+            park_next: X5,
         }
     }
 
@@ -545,6 +548,22 @@ impl CodeBuf {
         if known_frame && rt < X15 {
             self.remember_frame_value(rt, off, w);
         }
+    }
+
+    /// Keep a just-stored frame word in X5, X6, or X7. The next statement
+    /// usually reuses X0, so a later reload can move from the parked register
+    /// instead of reading the stack again. A clobber or branch drops the fact
+    /// and the stack home remains the source of truth.
+    pub fn park_frame_copy(&mut self, rs: u32, off: i64, w: Width) {
+        if self.frame_bytes == 0 || rs >= X15 || !self.known_frame_access(w, FP, off) {
+            return;
+        }
+        let reg = self.park_next;
+        self.park_next = if reg == X7 { X5 } else { reg.wrapping_add(1) };
+        if reg != rs {
+            self.emit(mov_reg(reg, rs));
+        }
+        self.remember_frame_value(reg, off, w);
     }
 
     /// Inline copy of `size` bytes from `[src_reg + src_off]` to `[dst_reg + dst_off]`.
