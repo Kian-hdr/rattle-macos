@@ -1,7 +1,7 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-use crate::fixture::{accepted, core, resolve};
+use crate::fixture::{accepted, core, core_for_targets, resolve};
 use limits::Limit;
 use resolve::{BuildTarget, Error, ImplError, Interface};
 
@@ -392,6 +392,18 @@ fn editions_and_targets() {
             Some(Error::DependencyLacksTarget(BuildTarget::X64Linux))
         );
     }
+
+    let macos = "#![targets(\"arm64-macos\")]";
+    let (_definitions, errors) = resolve("app", macos, &[core()]);
+    assert_eq!(
+        errors.first().map(|it| it.error),
+        Some(Error::DependencyLacksTarget(BuildTarget::Arm64Macos))
+    );
+    let both = "#![targets(\"arm64-macos\", \"x86_64-linux\", \"arm64-macos\")]";
+    let native_core = core_for_targets(both);
+    let (definitions, errors) = resolve("app", both, &[native_core]);
+    assert!(errors.is_empty());
+    assert_eq!(definitions.targets(), &[BuildTarget::X64Linux, BuildTarget::Arm64Macos]);
 }
 
 fn assert_invalid_intrinsic(text: &str) {
