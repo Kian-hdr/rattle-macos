@@ -2691,8 +2691,8 @@ pub fn compile_function(
     ctx.b.store_at(Width::B64, RES_REG, FP, -8);
 
     // The six register arguments are intact: frame setup and callee-save
-    // stores touch only SP, FP, LR, and X9/X15. Home initialization uses
-    // callee-saved registers or X9..X13/X15, so later arguments remain intact.
+    // stores touch only SP, FP, LR, and X9/X15. Avoid parking a stack
+    // parameter in X5..X7 here, since X5 may still hold the sixth argument.
     let mut pi = 0usize;
     while pi < param_count {
         let h = ctx.home(pi as Local);
@@ -2700,7 +2700,11 @@ pub fn compile_function(
             if pi < 6 {
                 let arg = arg_reg(pi);
                 if h.is_word {
-                    ctx.store_word(pi as Local, arg);
+                    if h.register.is_some() {
+                        ctx.store_word(pi as Local, arg);
+                    } else {
+                        ctx.b.store_at(Width::from_bytes(h.size), arg, FP, neg_off(h.depth));
+                    }
                 } else {
                     ctx.b.copy_fixed(FP, neg_off(h.depth), arg, 0, h.size);
                 }
