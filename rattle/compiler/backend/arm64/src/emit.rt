@@ -138,9 +138,6 @@ struct FnCtx<'a, 'b> {
     scratch_depth: u64,
     allocated_count: usize,
     save_base: u64,
-    /// Frame size established by the prologue. A return turns tracking off
-    /// for the epilogue, then later paths turn it back on with this size.
-    frame_bytes: u64,
 }
 
 impl<'a, 'b> FnCtx<'a, 'b> {
@@ -213,12 +210,6 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                 let h = self.home(l);
                 if let Some(reg) = h.register {
                     let w = Width::from_bytes(h.size.max(1));
-                    if self.b.caller_home_dead(reg) {
-                        // A clobber left the stack home current. Reload the
-                        // register on this use; a later statement does not
-                        // restore homes that the next branch would spill again.
-                        self.b.reload_caller_home(reg);
-                    }
                     if w != Width::B64 || rd != reg {
                         self.b.emit(uxt(w, rd, reg));
                     }
@@ -267,12 +258,12 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                 self.b.emit(uxt(w, reg, rs));
             }
             // Keep the value in the allocated register. Memory readers spill first.
-            self.b.mark_caller_live(reg);
             return;
         }
         if h.size > 0 {
             let w = Width::from_bytes(h.size);
             self.b.store_at(w, rs, FP, neg_off(h.depth));
+            self.b.park_frame_copy(rs, neg_off(h.depth), w);
         }
     }
 
@@ -282,9 +273,7 @@ impl<'a, 'b> FnCtx<'a, 'b> {
         if let Some(reg) = h.register {
             if h.size > 0 {
                 let w = Width::from_bytes(h.size);
-                self.b.discard_caller_home(reg);
                 self.b.load_at(w, reg, FP, neg_off(h.depth));
-                self.b.mark_caller_live(reg);
             }
         }
     }
@@ -293,7 +282,7 @@ impl<'a, 'b> FnCtx<'a, 'b> {
     fn spill_allocated(&mut self, local: Local) {
         let h = self.home(local);
         if let Some(reg) = h.register {
-            if h.size > 0 && !self.b.caller_home_dead(reg) {
+            if h.size > 0 {
                 let w = Width::from_bytes(h.size);
                 self.b.store_at(w, reg, FP, neg_off(h.depth));
             }
@@ -1821,7 +1810,6 @@ impl<'a, 'b> FnCtx<'a, 'b> {
             }
             Intrinsic::MapPages => {
                 if let Some(&sz) = ops.get(0) {
-                    self.b.spill_caller_homes();
                     self.load_word(sz, X0);
                     self.b.call_item(rt_key(RT_MAP_PAGES));
                     self.store_word(to, X0);
@@ -1829,7 +1817,6 @@ impl<'a, 'b> FnCtx<'a, 'b> {
             }
             Intrinsic::UnmapPages => {
                 if let (Some(&addr), Some(&sz)) = (ops.get(0), ops.get(1)) {
-                    self.b.spill_caller_homes();
                     self.load_word(addr, X0);
                     self.load_word(sz, X1);
                     self.b.call_item(rt_key(RT_UNMAP_PAGES));
@@ -1837,7 +1824,6 @@ impl<'a, 'b> FnCtx<'a, 'b> {
             }
             Intrinsic::RemapPages => {
                 if let (Some(&old), Some(&osz), Some(&nsz)) = (ops.get(0), ops.get(1), ops.get(2)) {
-                    self.b.spill_caller_homes();
                     self.load_word(old, X0);
                     self.load_word(osz, X1);
                     self.load_word(nsz, X2);
@@ -1848,7 +1834,6 @@ impl<'a, 'b> FnCtx<'a, 'b> {
             Intrinsic::Spawn => {
                 if let (Some(&entry), Some(&arg), Some(&ssz)) = (ops.get(0), ops.get(1), ops.get(2))
                 {
-                    self.b.spill_caller_homes();
                     self.load_word(entry, X0);
                     self.load_word(arg, X1);
                     self.load_word(ssz, X2);
@@ -1857,7 +1842,6 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                 }
             }
             Intrinsic::Wait => {
-                self.b.spill_caller_homes();
                 if ops.len() == 2 {
                     if let (Some(&w), Some(&exp)) = (ops.get(0), ops.get(1)) {
                         self.load_word(w, X0);
@@ -1877,7 +1861,6 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                 }
             }
             Intrinsic::Wake => {
-                self.b.spill_caller_homes();
                 if ops.len() == 1 {
                     if let Some(&w) = ops.get(0) {
                         self.load_word(w, X0);
@@ -1891,7 +1874,6 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                 }
             }
             Intrinsic::SystemCall(sc) => {
-                self.b.spill_caller_homes();
                 let name = std::str::from_utf8(sc.name()).unwrap_or("");
                 let sid = self.interner.intern_syscall(name);
                 let n = ops.len().min(6);
@@ -2330,8 +2312,6 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                     }
                 }
                 Statement::Call(to, fref, args) => {
-                    // X5–X7 may hold locals, and argument setup reuses those registers.
-                    self.b.spill_caller_homes();
                     // Prepare arguments; place constant non-word args in temp stack above `cur_depth`
                     let mut tmp_depth = cur_depth;
                     let mut arg_ops: Vec<Operand> = Vec::new();
@@ -2548,17 +2528,9 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                         );
                         ri = ri.wrapping_add(1);
                     }
-                    // Spill X5–X7 while SP still names the frame, then stop
-                    // frame tracking so the epilogue cannot spill onto the
-                    // caller's saved return address.
-                    self.b.end_frame();
                     self.b.emit(mov_sp(SP, FP));
                     self.b.emit(ldp_post(FP, LR, SP, 2));
                     self.b.emit(RET);
-                    // Later paths are emitted after this return, so frame
-                    // tracking has to come back on. Homes stay dead until a
-                    // later use reloads them from the stack.
-                    self.b.resume_frame(self.frame_bytes);
                 }
                 Statement::Label(n) => {
                     if let Some(&lbl) = self.resume_labels.get(n as usize) {
@@ -2691,7 +2663,6 @@ pub fn compile_function(
         scratch_depth,
         allocated_count: allocation.used,
         save_base,
-        frame_bytes: frame_total,
     };
 
     // ---- Prologue: stack limit check + frame setup + save RES_REG & X0..X5 + copy params to homes
@@ -2706,16 +2677,6 @@ pub fn compile_function(
     ctx.b.emit(mov_sp(FP, SP));
     ctx.b.sub_const(SP, SP, frame_total);
     ctx.b.begin_frame(frame_total);
-    let mut hi = 0usize;
-    while hi < ctx.homes.len() {
-        let h = ctx.home(hi as Local);
-        if let Some(reg) = h.register {
-            if h.size > 0 {
-                ctx.b.bind_caller_home(reg, neg_off(h.depth), Width::from_bytes(h.size));
-            }
-        }
-        hi = hi.wrapping_add(1);
-    }
     let mut ri = 0usize;
     while ri < ctx.allocated_count {
         let depth = ctx.save_base.wrapping_add((ri as u64).wrapping_mul(8));
