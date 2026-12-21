@@ -1,6 +1,32 @@
 # Apple Silicon application benchmarks
 
-## Results
+## Alpha.2 native M5 continuation
+
+December 22, 2026 on a physical Apple M5 running macOS 27.2.1 (`arm64`). The compiler source and binary hashes are in [metrics.json](results/m5_final/metrics.json). All 104 executions matched the public oracle (301,988 responses), including the five holdouts, each large workload and one warmup plus five randomized long repetitions per workload and variant. Warmup runs are excluded from long-run medians. Rattle workers were built with O3 and `--no-fallback`; `rustc` 1.99.1 (`aarch64-apple-darwin`) used the same source at O3, one codegen unit and thin LTO.
+
+| Long workload | 0806b33fd CPU (s) | 120dd1713 CPU (s) | Alpha.2 CPU (s) | Rust CPU (s) |
+|---|---:|---:|---:|---:|
+| Invoice | 2.639075 | 2.937315 | 2.562720 | 0.425951 |
+| Access log | 3.473163 | 3.326407 | 3.153439 | 0.488195 |
+| Telemetry | 2.251808 | 2.399731 | 2.299686 | 0.286900 |
+
+Geometric-mean CPU ratios are 1.0356× speedup over 0806b33fd and 1.0805× over 120dd1713. Alpha.2 CPU cost is 6.7789× Rust. The exact worker sizes in that order are 838,608, 789,360, 838,608 and 518,280 bytes. The ratios are load-sensitive and telemetry is slightly slower than 0806b33fd. [Raw sanitized records](results/m5_final/records.json), [medians and dispersion including elapsed and RSS](results/m5_final/summary.json), [input and binary manifest](results/m5_final/manifest.json).
+
+The logical-immediate encoder reduced median compile CPU from 32.41 to 31.76 seconds across three measured builds for each compiler after warmup, with identical emitted worker hashes in all eight executions. [Compile records](results/m5_final/compile_records.json). Additional native tests passed 70/70 frame cases, 256/256 ABI cases and 256/256 scalar-select cases; the full 210-crate stage 2 and stage 3 signed compiler binaries were byte-identical. Native sampling validated 12,288 additional responses, with all 5,618 samples accounted for. [Fixture summary](results/m5_final/fixture_summary.json) and [profile summary](results/m5_final/profile_summary.json).
+
+Reproduce on native Apple Silicon using isolated source builds for the exact revisions and the pinned benchmark. Build each Rattle worker with `research/arm64_optimizer/build-worker.sh SOURCE OUTPUT --no-fallback`; compile the same Rust-dialect source with its first directive removed using `rustc +1.99.1 --edition=2024 -C opt-level=3 -C codegen-units=1 -C lto=thin`. Then run the prebuilt-worker harness with the generated worker paths, benchmark checkout and generated fixture directory:
+
+```bash
+python3 research/apple_silicon/measure_prebuilt.py \
+  --benchmark-repo /path/to/pinned-benchmark --fixtures /path/to/fixtures \
+  --worker baseline=/path/to/0806-worker --worker friend=/path/to/120dd-worker \
+  --worker final=/path/to/alpha2-worker --worker rust=/path/to/rust-worker \
+  --output build/m5-reproduction --long-reps 5
+```
+
+These are empirical unproved application builds. The exact native machine-code correspondence remains open.
+
+## Historical alpha.1 results
 
 December 21, 2026. Apple M5, macOS 27.2.1. These experiments compare unproved application builds using matched inputs and outputs. The first run compared four historical Rattle variants and same-source Rust. The second compared the prior stack-optimized worker, experimental O3 per-crate MIR, whole-program MIR and same-source Rust. Compare variants **within the same run**; system load and thermal variation can change absolute measurements across runs.
 

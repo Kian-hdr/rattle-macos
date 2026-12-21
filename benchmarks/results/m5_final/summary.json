@@ -1,0 +1,550 @@
+{
+  "large": {
+    "baseline": {
+      "invoice": {
+        "valid": 1,
+        "runs": 1,
+        "cpu_seconds": {
+          "median": 0.305745,
+          "minimum": 0.305745,
+          "maximum": 0.305745,
+          "median_absolute_deviation": 0.0
+        },
+        "elapsed_seconds": {
+          "median": 0.309932541,
+          "minimum": 0.309932541,
+          "maximum": 0.309932541,
+          "median_absolute_deviation": 0.0
+        },
+        "peak_rss_mib": {
+          "median": 3.375,
+          "minimum": 3.375,
+          "maximum": 3.375,
+          "median_absolute_deviation": 0.0
+        }
+      },
+      "access_log": {
+        "valid": 1,
+        "runs": 1,
+        "cpu_seconds": {
+          "median": 0.39877199999999996,
+          "minimum": 0.39877199999999996,
+          "maximum": 0.39877199999999996,
+          "median_absolute_deviation": 0.0
+        },
+        "elapsed_seconds": {
+          "median": 0.403038125,
+          "minimum": 0.403038125,
+          "maximum": 0.403038125,
+          "median_absolute_deviation": 0.0
+        },
+        "peak_rss_mib": {
+          "median": 3.21875,
+          "minimum": 3.21875,
+          "maximum": 3.21875,
+          "median_absolute_deviation": 0.0
+        }
+      },
+      "telemetry": {
+        "valid": 1,
+        "runs": 1,
+        "cpu_seconds": {
+          "median": 0.269227,
+          "minimum": 0.269227,
+          "maximum": 0.269227,
+          "median_absolute_deviation": 0.0
+        },
+        "elapsed_seconds": {
+          "median": 0.271187875,
+          "minimum": 0.271187875,
+          "maximum": 0.271187875,
+          "median_absolute_deviation": 0.0
+        },
+        "peak_rss_mib": {
+          "median": 2.734375,
+          "minimum": 2.734375,
+          "maximum": 2.734375,
+          "median_absolute_deviation": 0.0
+        }
+      }
+    },
+    "final": {
+      "invoice": {
+        "valid": 1,
+        "runs": 1,
+        "cpu_seconds": {
+          "median": 0.29252100000000003,
+          "minimum": 0.29252100000000003,
+          "maximum": 0.29252100000000003,
+          "median_absolute_deviation": 0.0
+        },
+        "elapsed_seconds": {
+          "median": 0.295856958,
+          "minimum": 0.295856958,
+          "maximum": 0.295856958,
+          "median_absolute_deviation": 0.0
+        },
+        "peak_rss_mib": {
+          "median": 3.34375,
+          "minimum": 3.34375,
+          "maximum": 3.34375,
+          "median_absolute_deviation": 0.0
+        }
+      },
+      "access_log": {
+        "valid": 1,
+        "runs": 1,
+        "cpu_seconds": {
+          "median": 0.37868,
+          "minimum": 0.37868,
+          "maximum": 0.37868,
+          "median_absolute_deviation": 0.0
+        },
+        "elapsed_seconds": {
+          "median": 0.387475125,
+          "minimum": 0.387475125,
+          "maximum": 0.387475125,
+          "median_absolute_deviation": 0.0
+        },
+        "peak_rss_mib": {
+          "median": 3.21875,
+          "minimum": 3.21875,
+          "maximum": 3.21875,
+          "median_absolute_deviation": 0.0
+        }
+      },
+      "telemetry": {
+        "valid": 1,
+        "runs": 1,
+        "cpu_seconds": {
+          "median": 0.263406,
+          "minimum": 0.263406,
+          "maximum": 0.263406,
+          "median_absolute_deviation": 0.0
+        },
+        "elapsed_seconds": {
+          "median": 0.265504625,
+          "minimum": 0.265504625,
+          "maximum": 0.265504625,
+          "median_absolute_deviation": 0.0
+        },
+        "peak_rss_mib": {
+          "median": 2.765625,
+          "minimum": 2.765625,
+          "maximum": 2.765625,
+          "median_absolute_deviation": 0.0
+        }
+      }
+    },
+    "friend": {
+      "invoice": {
+        "valid": 1,
+        "runs": 1,
+        "cpu_seconds": {
+          "median": 0.318561,
+          "minimum": 0.318561,
+          "maximum": 0.318561,
+          "median_absolute_deviation": 0.0
+        },
+        "elapsed_seconds": {
+          "median": 0.325615875,
+          "minimum": 0.325615875,
+          "maximum": 0.325615875,
+          "median_absolute_deviation": 0.0
+        },
+        "peak_rss_mib": {
+          "median": 3.296875,
+          "minimum": 3.296875,
+          "maximum": 3.296875,
+          "median_absolute_deviation": 0.0
+        }
+      },
+      "access_log": {
+        "valid": 1,
+        "runs": 1,
+        "cpu_seconds": {
+          "median": 0.420145,
+          "minimum": 0.420145,
+          "maximum": 0.420145,
+          "median_absolute_deviation": 0.0
+        },
+        "elapsed_seconds": {
+          "median": 0.430045542,
+          "minimum": 0.430045542,
+          "maximum": 0.430045542,
+          "median_absolute_deviation": 0.0
+        },
+        "peak_rss_mib": {
+          "median": 3.171875,
+          "minimum": 3.171875,
+          "maximum": 3.171875,
+          "median_absolute_deviation": 0.0
+        }
+      },
+      "telemetry": {
+        "valid": 1,
+        "runs": 1,
+        "cpu_seconds": {
+          "median": 0.289249,
+          "minimum": 0.289249,
+          "maximum": 0.289249,
+          "median_absolute_deviation": 0.0
+        },
+        "elapsed_seconds": {
+          "median": 0.291895125,
+          "minimum": 0.291895125,
+          "maximum": 0.291895125,
+          "median_absolute_deviation": 0.0
+        },
+        "peak_rss_mib": {
+          "median": 2.703125,
+          "minimum": 2.703125,
+          "maximum": 2.703125,
+          "median_absolute_deviation": 0.0
+        }
+      }
+    },
+    "rust": {
+      "invoice": {
+        "valid": 1,
+        "runs": 1,
+        "cpu_seconds": {
+          "median": 0.050607,
+          "minimum": 0.050607,
+          "maximum": 0.050607,
+          "median_absolute_deviation": 0.0
+        },
+        "elapsed_seconds": {
+          "median": 0.052609833,
+          "minimum": 0.052609833,
+          "maximum": 0.052609833,
+          "median_absolute_deviation": 0.0
+        },
+        "peak_rss_mib": {
+          "median": 2.6875,
+          "minimum": 2.6875,
+          "maximum": 2.6875,
+          "median_absolute_deviation": 0.0
+        }
+      },
+      "access_log": {
+        "valid": 1,
+        "runs": 1,
+        "cpu_seconds": {
+          "median": 0.060473,
+          "minimum": 0.060473,
+          "maximum": 0.060473,
+          "median_absolute_deviation": 0.0
+        },
+        "elapsed_seconds": {
+          "median": 0.06275475,
+          "minimum": 0.06275475,
+          "maximum": 0.06275475,
+          "median_absolute_deviation": 0.0
+        },
+        "peak_rss_mib": {
+          "median": 2.640625,
+          "minimum": 2.640625,
+          "maximum": 2.640625,
+          "median_absolute_deviation": 0.0
+        }
+      },
+      "telemetry": {
+        "valid": 1,
+        "runs": 1,
+        "cpu_seconds": {
+          "median": 0.036243000000000004,
+          "minimum": 0.036243000000000004,
+          "maximum": 0.036243000000000004,
+          "median_absolute_deviation": 0.0
+        },
+        "elapsed_seconds": {
+          "median": 0.037985125,
+          "minimum": 0.037985125,
+          "maximum": 0.037985125,
+          "median_absolute_deviation": 0.0
+        },
+        "peak_rss_mib": {
+          "median": 2.296875,
+          "minimum": 2.296875,
+          "maximum": 2.296875,
+          "median_absolute_deviation": 0.0
+        }
+      }
+    }
+  },
+  "long": {
+    "baseline": {
+      "invoice": {
+        "valid": 5,
+        "runs": 5,
+        "cpu_seconds": {
+          "median": 2.639075,
+          "minimum": 2.588479,
+          "maximum": 3.038833,
+          "median_absolute_deviation": 0.050596000000000085
+        },
+        "elapsed_seconds": {
+          "median": 2.731347209,
+          "minimum": 2.644124875,
+          "maximum": 3.374324667,
+          "median_absolute_deviation": 0.08722233399999979
+        },
+        "peak_rss_mib": {
+          "median": 3.375,
+          "minimum": 3.375,
+          "maximum": 3.375,
+          "median_absolute_deviation": 0.0
+        }
+      },
+      "access_log": {
+        "valid": 5,
+        "runs": 5,
+        "cpu_seconds": {
+          "median": 3.473163,
+          "minimum": 3.161692,
+          "maximum": 3.739528,
+          "median_absolute_deviation": 0.2527779999999997
+        },
+        "elapsed_seconds": {
+          "median": 3.663619208,
+          "minimum": 3.17941925,
+          "maximum": 4.176884,
+          "median_absolute_deviation": 0.23295816700000005
+        },
+        "peak_rss_mib": {
+          "median": 3.21875,
+          "minimum": 3.21875,
+          "maximum": 3.21875,
+          "median_absolute_deviation": 0.0
+        }
+      },
+      "telemetry": {
+        "valid": 5,
+        "runs": 5,
+        "cpu_seconds": {
+          "median": 2.251808,
+          "minimum": 2.1354740000000003,
+          "maximum": 2.399695,
+          "median_absolute_deviation": 0.04672099999999979
+        },
+        "elapsed_seconds": {
+          "median": 2.27444125,
+          "minimum": 2.151508208,
+          "maximum": 2.448982291,
+          "median_absolute_deviation": 0.053458500000000075
+        },
+        "peak_rss_mib": {
+          "median": 2.734375,
+          "minimum": 2.734375,
+          "maximum": 2.734375,
+          "median_absolute_deviation": 0.0
+        }
+      }
+    },
+    "final": {
+      "invoice": {
+        "valid": 5,
+        "runs": 5,
+        "cpu_seconds": {
+          "median": 2.56272,
+          "minimum": 2.34984,
+          "maximum": 3.1638450000000002,
+          "median_absolute_deviation": 0.21288000000000018
+        },
+        "elapsed_seconds": {
+          "median": 2.619914208,
+          "minimum": 2.361663208,
+          "maximum": 3.50625975,
+          "median_absolute_deviation": 0.258251
+        },
+        "peak_rss_mib": {
+          "median": 3.328125,
+          "minimum": 3.328125,
+          "maximum": 3.328125,
+          "median_absolute_deviation": 0.0
+        }
+      },
+      "access_log": {
+        "valid": 5,
+        "runs": 5,
+        "cpu_seconds": {
+          "median": 3.1534389999999997,
+          "minimum": 3.027645,
+          "maximum": 3.4231179999999997,
+          "median_absolute_deviation": 0.12579399999999952
+        },
+        "elapsed_seconds": {
+          "median": 3.219245042,
+          "minimum": 3.039956625,
+          "maximum": 3.613275041,
+          "median_absolute_deviation": 0.17928841699999998
+        },
+        "peak_rss_mib": {
+          "median": 3.21875,
+          "minimum": 3.21875,
+          "maximum": 3.21875,
+          "median_absolute_deviation": 0.0
+        }
+      },
+      "telemetry": {
+        "valid": 5,
+        "runs": 5,
+        "cpu_seconds": {
+          "median": 2.2996860000000003,
+          "minimum": 2.217745,
+          "maximum": 3.665723,
+          "median_absolute_deviation": 0.0664520000000004
+        },
+        "elapsed_seconds": {
+          "median": 2.322028334,
+          "minimum": 2.256060542,
+          "maximum": 4.817262209,
+          "median_absolute_deviation": 0.06456537499999992
+        },
+        "peak_rss_mib": {
+          "median": 2.765625,
+          "minimum": 2.75,
+          "maximum": 2.765625,
+          "median_absolute_deviation": 0.0
+        }
+      }
+    },
+    "friend": {
+      "invoice": {
+        "valid": 5,
+        "runs": 5,
+        "cpu_seconds": {
+          "median": 2.937315,
+          "minimum": 2.587644,
+          "maximum": 4.371988,
+          "median_absolute_deviation": 0.33789999999999987
+        },
+        "elapsed_seconds": {
+          "median": 3.079062,
+          "minimum": 2.635634792,
+          "maximum": 5.286341291,
+          "median_absolute_deviation": 0.3893778330000002
+        },
+        "peak_rss_mib": {
+          "median": 3.296875,
+          "minimum": 3.296875,
+          "maximum": 3.296875,
+          "median_absolute_deviation": 0.0
+        }
+      },
+      "access_log": {
+        "valid": 5,
+        "runs": 5,
+        "cpu_seconds": {
+          "median": 3.326407,
+          "minimum": 3.293011,
+          "maximum": 3.780053,
+          "median_absolute_deviation": 0.0333960000000002
+        },
+        "elapsed_seconds": {
+          "median": 3.362266083,
+          "minimum": 3.323825917,
+          "maximum": 4.963338166,
+          "median_absolute_deviation": 0.038440166
+        },
+        "peak_rss_mib": {
+          "median": 3.171875,
+          "minimum": 3.171875,
+          "maximum": 3.171875,
+          "median_absolute_deviation": 0.0
+        }
+      },
+      "telemetry": {
+        "valid": 5,
+        "runs": 5,
+        "cpu_seconds": {
+          "median": 2.3997309999999996,
+          "minimum": 2.283281,
+          "maximum": 3.0510669999999998,
+          "median_absolute_deviation": 0.1164499999999995
+        },
+        "elapsed_seconds": {
+          "median": 2.692578417,
+          "minimum": 2.29143325,
+          "maximum": 3.255755458,
+          "median_absolute_deviation": 0.3381926260000001
+        },
+        "peak_rss_mib": {
+          "median": 2.703125,
+          "minimum": 2.703125,
+          "maximum": 2.703125,
+          "median_absolute_deviation": 0.0
+        }
+      }
+    },
+    "rust": {
+      "invoice": {
+        "valid": 5,
+        "runs": 5,
+        "cpu_seconds": {
+          "median": 0.42595099999999997,
+          "minimum": 0.400575,
+          "maximum": 0.5218609999999999,
+          "median_absolute_deviation": 0.025334000000000023
+        },
+        "elapsed_seconds": {
+          "median": 0.439744792,
+          "minimum": 0.408776875,
+          "maximum": 0.59053625,
+          "median_absolute_deviation": 0.03048325099999999
+        },
+        "peak_rss_mib": {
+          "median": 2.890625,
+          "minimum": 2.890625,
+          "maximum": 2.9375,
+          "median_absolute_deviation": 0.0
+        }
+      },
+      "access_log": {
+        "valid": 5,
+        "runs": 5,
+        "cpu_seconds": {
+          "median": 0.488195,
+          "minimum": 0.48156,
+          "maximum": 0.889575,
+          "median_absolute_deviation": 0.006635000000000002
+        },
+        "elapsed_seconds": {
+          "median": 0.526635916,
+          "minimum": 0.495383042,
+          "maximum": 1.061386042,
+          "median_absolute_deviation": 0.03125287400000004
+        },
+        "peak_rss_mib": {
+          "median": 2.859375,
+          "minimum": 2.828125,
+          "maximum": 2.90625,
+          "median_absolute_deviation": 0.03125
+        }
+      },
+      "telemetry": {
+        "valid": 5,
+        "runs": 5,
+        "cpu_seconds": {
+          "median": 0.2869,
+          "minimum": 0.280712,
+          "maximum": 0.35465499999999994,
+          "median_absolute_deviation": 0.006187999999999971
+        },
+        "elapsed_seconds": {
+          "median": 0.293774833,
+          "minimum": 0.28764925,
+          "maximum": 0.367967375,
+          "median_absolute_deviation": 0.00612558299999999
+        },
+        "peak_rss_mib": {
+          "median": 2.453125,
+          "minimum": 2.4375,
+          "maximum": 2.484375,
+          "median_absolute_deviation": 0.0
+        }
+      }
+    }
+  }
+}

@@ -70,6 +70,8 @@ flowchart LR
 
 This is an explanatory memory diagram for the `known_frame_access`, `frame_scaled_offset`, `cached_frame_register`, load and store paths. It is not a measured register-pressure trace or an assertion that all stores vanish. The historical alternative [scalar and inlining snapshot](https://github.com/Kian-hdr/rattle-macos/tree/research/scalar-inline) remains a separate whole-function and leaf-inlining experiment; the mixed-function allocator above does not merge that inlining variant.
 
+The alpha.2 selected compiler initializes eligible incoming parameter homes directly, pairs adjacent callee-save stack slots when the address encodes exactly, and recognizes the repeated bit-run form of logical immediates. The narrow signed comparison and scalar selection paths have additional differential checks. General X5–X7 local allocation was rejected after measuring spill pressure. See [alpha.2 measurements](../benchmarks/README.md#alpha2-native-m5-continuation).
+
 ## Native image and runtime
 
 ```mermaid

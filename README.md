@@ -11,11 +11,11 @@
     <img src="docs/assets/rattle-macos-light.png" width="128" height="128" alt="Rattle for macOS — monochrome icon rendered by Apple Icon Composer">
   </picture>
 </p>
-<p align="center"><a href="https://github.com/Kian-hdr/rattle-macos/releases/download/v0.1.0-alpha.1/rattle-macos-v0.1.0-alpha.1-arm64.tar.gz"><picture>
+<p align="center"><a href="https://github.com/Kian-hdr/rattle-macos/releases/download/v0.1.0-alpha.2/rattle-macos-v0.1.0-alpha.2-arm64.tar.gz"><picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/downloads/download-macos-mono-dark.svg">
     <img src="docs/assets/downloads/download-macos-mono-light.svg" width="240" height="48" alt="Download for macOS">
   </picture></a></p>
-<p align="center"><a href="https://github.com/Kian-hdr/rattle-macos/releases/tag/v0.1.0-alpha.1">v0.1.0-alpha.1 experimental preview</a> · ARM64 CLI archive · Apache-2.0</p>
+<p align="center"><a href="https://github.com/Kian-hdr/rattle-macos/releases/tag/v0.1.0-alpha.2">v0.1.0-alpha.2 experimental preview</a> · ARM64 CLI archive · Apache-2.0</p>
 <p align="center"><a href="https://github.com/anthropics/rattle">Original Rattle by Anthropic</a> · <a href="https://github.com/xymoxy/rattle">Community macOS base</a></p>
 <p align="center"><a href="docs/INSTALL.md">Install</a> · <a href="benchmarks/README.md">Performance</a> · <a href="docs/ARCHITECTURE.md">Architecture</a> · <a href="docs/VERIFICATION.md">Verification</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
 
@@ -27,7 +27,7 @@ Rattle is a Rust-like research language designed around formal specifications an
 
 | Capability | Preview status |
 |---|---|
-| Native Apple Silicon compilation | Emits an ARM64 Mach-O executable directly, including an ad-hoc code signature. A strict O3 hello-world smoke build passed. |
+| Native Apple Silicon compilation | Emits an ARM64 Mach-O executable directly, including an ad-hoc code signature. Alpha.2 passed a byte-identical stage 2/stage 3 self-host on Apple M5. |
 | MIR optimization | Experimental `-O3` each-crate and `--whole-program` modes. Use `--no-fallback` to require the optimized path. |
 | Compiler introspection | `--arm64-map` emits an image-bound symbol map for identifying emitted code and profiling. |
 | Formal models | Initial ARM64 instruction and pure MIR target proof fixtures were checked, including negative controls. |
@@ -52,6 +52,20 @@ This port preserves the public source history of the original language and the c
 Other independent efforts are worth following: [punnerud/rattle-macos](https://github.com/punnerud/rattle-macos) and [roscopeco/rattle (LLVM-based macOS port)](https://github.com/roscopeco/rattle/tree/macos-arm64/port-macos). See the [upstream macOS discussion](https://github.com/anthropics/rattle/issues/48) for wider context. These projects pursue their own implementations; they are not benchmark baselines for this release.
 
 ## Performance on Apple Silicon
+
+The alpha.2 compiler was built and measured natively on Apple M5, macOS 27.2.1. On the pinned worker and three long workloads, its geometric-mean CPU speedup was **1.081× over the latest contributed ARM64 revision** and **1.036× over the preceding register-allocation baseline**.
+
+| Long workload | Register baseline | Caller-saved trial | Alpha.2 | Rust O3 |
+|---|---:|---:|---:|---:|
+| Invoice | 2.639 s | 2.937 s | 2.563 s | 0.426 s |
+| Access log | 3.473 s | 3.326 s | 3.153 s | 0.488 s |
+| Telemetry | 2.252 s | 2.400 s | 2.300 s | 0.287 s |
+
+These are median process CPU times from five matched long repetitions. The comparison passed 104/104 matched runs across all four workers, and the alpha.2 compiler passed 582/582 additional differential cases. A fresh 210-crate stage 2 and stage 3 self-host produced byte-identical, ad-hoc-signed ARM64 compilers. The workload still consumes 6.779× the CPU time of same-source Rust O3, and telemetry was slightly slower than the preceding baseline. The new logical-immediate encoder reduced median build CPU from 32.41 s to 31.76 s while emitting identical worker bytes. Full native machine-code proof remains open.
+
+[Alpha.2 benchmark evidence and reproduction](benchmarks/README.md#alpha2-native-m5-continuation).
+
+### Earlier alpha.1 comparison
 
 **3.90× geometric-mean CPU speedup** was measured across three long, matched application workloads against our previous stack-optimized Rattle variant. Whole-program MIR optimization achieved 3.89×. The experiment validated 116/116 executions with 179,108 matching responses; the earlier baseline suite validated 145/145 with 223,885 matching responses.
 
@@ -79,13 +93,13 @@ python3 benchmarks/verify_results.py
 Use an Apple Silicon Mac with Git and Python 3.10 or newer. The release archive contains the compiler and its matching AnTT dynamic library. Retrieve the matching source and verify the archive checksum before extraction.
 
 ```bash
-git clone --branch v0.1.0-alpha.1 https://github.com/Kian-hdr/rattle-macos.git
+git clone --branch v0.1.0-alpha.2 https://github.com/Kian-hdr/rattle-macos.git
 cd rattle-macos
 mkdir -p build
-curl -fLO https://github.com/Kian-hdr/rattle-macos/releases/download/v0.1.0-alpha.1/rattle-macos-v0.1.0-alpha.1-arm64.tar.gz
-curl -fLO https://github.com/Kian-hdr/rattle-macos/releases/download/v0.1.0-alpha.1/SHA256SUMS.txt
+curl -fLO https://github.com/Kian-hdr/rattle-macos/releases/download/v0.1.0-alpha.2/rattle-macos-v0.1.0-alpha.2-arm64.tar.gz
+curl -fLO https://github.com/Kian-hdr/rattle-macos/releases/download/v0.1.0-alpha.2/SHA256SUMS.txt
 shasum -a 256 -c SHA256SUMS.txt
-tar -xzf rattle-macos-v0.1.0-alpha.1-arm64.tar.gz -C build
+tar -xzf rattle-macos-v0.1.0-alpha.2-arm64.tar.gz -C build
 ./build/rattle --help
 ```
 

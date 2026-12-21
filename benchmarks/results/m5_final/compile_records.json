@@ -1,0 +1,82 @@
+[
+  {
+    "name": "logical",
+    "repetition": -1,
+    "warmup": true,
+    "sha256": "d1dae2744a66ff255801e3aa5dd97adf14eb38e7c29d77518b95e6f8b14c212a",
+    "matches_pair": true,
+    "cpu_seconds": 33.419999999999995,
+    "elapsed_seconds": 18.8,
+    "peak_rss_bytes": 286720000
+  },
+  {
+    "name": "pair",
+    "repetition": -1,
+    "warmup": true,
+    "sha256": "d1dae2744a66ff255801e3aa5dd97adf14eb38e7c29d77518b95e6f8b14c212a",
+    "matches_pair": true,
+    "cpu_seconds": 32.16,
+    "elapsed_seconds": 17.81,
+    "peak_rss_bytes": 286228480
+  },
+  {
+    "name": "pair",
+    "repetition": 0,
+    "warmup": false,
+    "sha256": "d1dae2744a66ff255801e3aa5dd97adf14eb38e7c29d77518b95e6f8b14c212a",
+    "matches_pair": true,
+    "cpu_seconds": 32.120000000000005,
+    "elapsed_seconds": 17.78,
+    "peak_rss_bytes": 287719424
+  },
+  {
+    "name": "logical",
+    "repetition": 0,
+    "warmup": false,
+    "sha256": "d1dae2744a66ff255801e3aa5dd97adf14eb38e7c29d77518b95e6f8b14c212a",
+    "matches_pair": true,
+    "cpu_seconds": 31.759999999999998,
+    "elapsed_seconds": 17.52,
+    "peak_rss_bytes": 286408704
+  },
+  {
+    "name": "logical",
+    "repetition": 1,
+    "warmup": false,
+    "sha256": "d1dae2744a66ff255801e3aa5dd97adf14eb38e7c29d77518b95e6f8b14c212a",
+    "matches_pair": true,
+    "cpu_seconds": 31.6,
+    "elapsed_seconds": 17.32,
+    "peak_rss_bytes": 293306368
+  },
+  {
+    "name": "pair",
+    "repetition": 1,
+    "warmup": false,
+    "sha256": "d1dae2744a66ff255801e3aa5dd97adf14eb38e7c29d77518b95e6f8b14c212a",
+    "matches_pair": true,
+    "cpu_seconds": 32.410000000000004,
+    "elapsed_seconds": 18.0,
+    "peak_rss_bytes": 282574848
+  },
+  {
+    "name": "logical",
+    "repetition": 2,
+    "warmup": false,
+    "sha256": "d1dae2744a66ff255801e3aa5dd97adf14eb38e7c29d77518b95e6f8b14c212a",
+    "matches_pair": true,
+    "cpu_seconds": 33.44,
+    "elapsed_seconds": 20.3,
+    "peak_rss_bytes": 274890752
+  },
+  {
+    "name": "pair",
+    "repetition": 2,
+    "warmup": false,
+    "sha256": "d1dae2744a66ff255801e3aa5dd97adf14eb38e7c29d77518b95e6f8b14c212a",
+    "matches_pair": true,
+    "cpu_seconds": 32.62,
+    "elapsed_seconds": 18.36,
+    "peak_rss_bytes": 282279936
+  }
+]

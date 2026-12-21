@@ -1,0 +1,104 @@
+{
+  "host": "Apple M5",
+  "os": "27.2.1",
+  "revision": "cd039604d5bc83a08f22417ce0760e19dcf8829b",
+  "reps": 5,
+  "source_sha256": "e32e2ab13967c21190b5a183f978c967ce73fe98c11a125535fe0feb47f4275e",
+  "binaries": {
+    "baseline": {
+      "sha256": "4eeaac3a9a5b46c49f80e85914754e5f9f12981845f995a1a53b0e61b788182a",
+      "bytes": 838608
+    },
+    "friend": {
+      "sha256": "9e91eeae0daed494a9bd988899a7afcddd45a441c32b6e58251f99edeeb29c24",
+      "bytes": 789360
+    },
+    "final": {
+      "sha256": "d1dae2744a66ff255801e3aa5dd97adf14eb38e7c29d77518b95e6f8b14c212a",
+      "bytes": 838608
+    },
+    "rust": {
+      "sha256": "4ba63935f8667e883b044c383fe308b2953f425b58f5d71349db9685df04c3e4",
+      "bytes": 518280
+    }
+  },
+  "fixtures": [
+    {
+      "category": "validation",
+      "kind": "validation",
+      "data_sha256": "88d0faedca5619cfe7e15c7c964253382dda588bde8f296c445dfbe838136773",
+      "expected_sha256": "54864a2d73d4d46c57ac638281fd2034205e4f2a2f09dbe6cf645b921d3040ee",
+      "count": null
+    },
+    {
+      "category": "validation",
+      "kind": "formatting",
+      "data_sha256": "a46840ddc8d4b5869bdc331f744106f9f5cd5a76c9ec66d44b1aadf62827deb9",
+      "expected_sha256": "cfc79ec59c9ba2f0b29b379693351325dee716544bbab57247f4744015eb37a3",
+      "count": null
+    },
+    {
+      "category": "validation",
+      "kind": "fee_validation",
+      "data_sha256": "1255fc567876c0c197e0ef9411f017a2ea0842dccfc87226968d7513a38d4fac",
+      "expected_sha256": "5bdf7955d220909861df8c708d77822e3cc4067b39bf380dd181d74817b80de5",
+      "count": null
+    },
+    {
+      "category": "validation",
+      "kind": "numeric_holdout",
+      "data_sha256": "6eb74741f20e5f5091433a67b8d334b28fcb4baf5a9decfbd2b3ff48872976b7",
+      "expected_sha256": "5876e470e63b4413486e6493f147bfbff75c76252f13d4b07217b79356569a89",
+      "count": null
+    },
+    {
+      "category": "validation",
+      "kind": "deep_holdout",
+      "data_sha256": "4059d4c130b3f8875690606d9752757fcde11b81b303fe2f12da237ce24b9b73",
+      "expected_sha256": "51ffd98ffcaba5cd6ce6a2fa6b278990df4d28b0f280100b91c8ebea4f2680d9",
+      "count": null
+    },
+    {
+      "category": "large",
+      "kind": "invoice",
+      "data_sha256": "4c83138b7812d7152ee87223299abc8f853f5bf7fc25d1ec21baee43ed1bc16b",
+      "expected_sha256": "5a8ed0ea5a272e35ff87cb4a008c5dbccc817fd815f2a5e70b396bc2581ab2a2",
+      "count": 512
+    },
+    {
+      "category": "long",
+      "kind": "invoice",
+      "data_sha256": "6dff575c88012e9da4cb7a26d50248f23a4b4e33a4b07df08f518841c1780088",
+      "expected_sha256": "7253d0fda966f3fa96edd3a7d6f13e624c2203daf4e6c8243cf69b8fed9830b5",
+      "count": 4096
+    },
+    {
+      "category": "large",
+      "kind": "access_log",
+      "data_sha256": "a2119e473518034cfc78d6e19b74f8ee668f36028b214287014a73c932393b2d",
+      "expected_sha256": "b4e3954f2d2638f2e515f8fdc35b7f0659f1f85363b88d30e1abb37cd137093e",
+      "count": 512
+    },
+    {
+      "category": "long",
+      "kind": "access_log",
+      "data_sha256": "1d1298474fe5d753693689f4785cce2878b9446daccba0bd4420b1a7bca8001e",
+      "expected_sha256": "4ec6137fd830ccbfb25908482508525c35b2d5af1e7df5c724450587342454b7",
+      "count": 4096
+    },
+    {
+      "category": "large",
+      "kind": "telemetry",
+      "data_sha256": "234944840dda4e79e0574c3616acfb84e1c21e3e6df8fef585303eb2fecb40aa",
+      "expected_sha256": "268187352168750c76a8e6b8136a2952988c214b3174a9b38be5e054669eb664",
+      "count": 512
+    },
+    {
+      "category": "long",
+      "kind": "telemetry",
+      "data_sha256": "375b153c5b6a1bb7af8d34d790cf9b452c581439696d31c0805463840a493820",
+      "expected_sha256": "ca3d62364b49d6079b5f0bcc2bf67c1f632bda9ae059d2b4ca3dc5a1bf685c53",
+      "count": 4096
+    }
+  ]
+}

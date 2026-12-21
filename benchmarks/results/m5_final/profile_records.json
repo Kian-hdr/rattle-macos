@@ -1,0 +1,44 @@
+[
+  {
+    "workload": "invoice",
+    "repetition": 0,
+    "source_sha256": "6dff575c88012e9da4cb7a26d50248f23a4b4e33a4b07df08f518841c1780088",
+    "expected_sha256": "7253d0fda966f3fa96edd3a7d6f13e624c2203daf4e6c8243cf69b8fed9830b5",
+    "response_sha256": "7253d0fda966f3fa96edd3a7d6f13e624c2203daf4e6c8243cf69b8fed9830b5",
+    "validated_responses": 4096,
+    "samples": 1234,
+    "exclusive_categories": {
+      "mapped": 1208,
+      "external": 26,
+      "thread": 0
+    }
+  },
+  {
+    "workload": "access_log",
+    "repetition": 0,
+    "source_sha256": "1d1298474fe5d753693689f4785cce2878b9446daccba0bd4420b1a7bca8001e",
+    "expected_sha256": "4ec6137fd830ccbfb25908482508525c35b2d5af1e7df5c724450587342454b7",
+    "response_sha256": "3f130d5f97594a749b83f234cbe1908320f4d6adc529f0d743bc2bc2be316a16",
+    "validated_responses": 4096,
+    "samples": 2518,
+    "exclusive_categories": {
+      "mapped": 2477,
+      "external": 41,
+      "thread": 0
+    }
+  },
+  {
+    "workload": "telemetry",
+    "repetition": 0,
+    "source_sha256": "375b153c5b6a1bb7af8d34d790cf9b452c581439696d31c0805463840a493820",
+    "expected_sha256": "ca3d62364b49d6079b5f0bcc2bf67c1f632bda9ae059d2b4ca3dc5a1bf685c53",
+    "response_sha256": "ca3d62364b49d6079b5f0bcc2bf67c1f632bda9ae059d2b4ca3dc5a1bf685c53",
+    "validated_responses": 4096,
+    "samples": 1866,
+    "exclusive_categories": {
+      "mapped": 1849,
+      "external": 17,
+      "thread": 0
+    }
+  }
+]

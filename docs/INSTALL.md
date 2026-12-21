@@ -7,13 +7,13 @@ This experimental CLI is an ARM64 Mach-O executable with its matching native AnT
 Prerequisites are Git, Python 3.10 or newer, and an Apple Silicon Mac (check `uname -m` shows `arm64`). From a terminal:
 
 ```bash
-git clone --branch v0.1.0-alpha.1 https://github.com/Kian-hdr/rattle-macos.git
+git clone --branch v0.1.0-alpha.2 https://github.com/Kian-hdr/rattle-macos.git
 cd rattle-macos
 mkdir -p build
-curl -fLO https://github.com/Kian-hdr/rattle-macos/releases/download/v0.1.0-alpha.1/rattle-macos-v0.1.0-alpha.1-arm64.tar.gz
-curl -fLO https://github.com/Kian-hdr/rattle-macos/releases/download/v0.1.0-alpha.1/SHA256SUMS.txt
+curl -fLO https://github.com/Kian-hdr/rattle-macos/releases/download/v0.1.0-alpha.2/rattle-macos-v0.1.0-alpha.2-arm64.tar.gz
+curl -fLO https://github.com/Kian-hdr/rattle-macos/releases/download/v0.1.0-alpha.2/SHA256SUMS.txt
 shasum -a 256 -c SHA256SUMS.txt
-tar -xzf rattle-macos-v0.1.0-alpha.1-arm64.tar.gz -C build
+tar -xzf rattle-macos-v0.1.0-alpha.2-arm64.tar.gz -C build
 ./build/rattle --help
 ```
 
@@ -32,6 +32,6 @@ O3 with `--no-fallback` fails if the native optimization cannot be applied. `--w
 
 ## Build from source
 
-Use [community bootstrap instructions](../rattle/bootstrap/macos/README.md) for building AnTT and the native compiler. The full build needs the Rust version pinned in `antt/rust-toolchain.toml`, Python, and Xcode Command Line Tools. Bootstrap can be substantial; keep builds isolated and choose a conservative job count. Read the [previous optimization rebuild recipe](../research/arm64_optimizer/README.md) for stage-to-stage rebuild commands. The experimental compiler was built from the qualified predecessor using the Stage 1 self-hosting route, but a fresh fixed-point test of this optimized stage is outstanding.
+Use [community bootstrap instructions](../rattle/bootstrap/macos/README.md) for building AnTT and the native compiler. The full build needs the Rust version pinned in `antt/rust-toolchain.toml`, Python, and Xcode Command Line Tools. Bootstrap can be substantial; keep builds isolated and choose a conservative job count. Read the [previous optimization rebuild recipe](../research/arm64_optimizer/README.md) for stage-to-stage rebuild commands. The alpha.2 compiler was built in a fresh isolated native checkout. Full stage 2 and stage 3 builds each compiled 210 crates and produced byte-identical, ad-hoc-signed ARM64 binaries.
 
-The [source provenance](PROVENANCE.md) distinguishes source branches and compiler byte hashes. Build from the pinned commit for a historical comparison, and retain the matching AnTT facade. Subsequent local builds may differ; record exact hashes. The archive's compiler is the existing experimentally measured binary, not a fresh reproducible-build result from the publication commit.
+The [source provenance](PROVENANCE.md) distinguishes source branches and compiler byte hashes. Build from the pinned commit for a historical comparison, and retain the matching AnTT facade. Subsequent local builds may differ; record exact hashes. The archive contains the measured stage 3 compiler from source commit `65fa7b08317380a29accf595290967c68bad3f17`; the release tag adds documentation and benchmark evidence to that exact compiler source.

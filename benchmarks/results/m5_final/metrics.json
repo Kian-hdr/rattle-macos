@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "release_status": "experimental",
+  "host": {
+    "cpu": "Apple M5",
+    "macos": "27.2.1",
+    "architecture": "arm64",
+    "rustc": "1.99.1"
+  },
+  "compiler_source": {
+    "baseline": "0806b33fd7b9d83441c21e62fa1d7847e7f3bc66",
+    "friend": "120dd171388e49a71f21acacff25d9cb9a5f7006",
+    "final": "65fa7b08317380a29accf595290967c68bad3f17"
+  },
+  "self_host": {
+    "stage2_sha256": "c361dfae7b8ed3f07da03ca24c0827f51ad9c4e2b0d8f0223c70d85fe97ea2e7",
+    "stage3_sha256": "c361dfae7b8ed3f07da03ca24c0827f51ad9c4e2b0d8f0223c70d85fe97ea2e7",
+    "compiler_bytes": 76279792,
+    "facade_sha256": "6cb1bdf3f3be88c7c9ae2adb16c582df4b65dbbc1b25bda87eb5c8999c32101e"
+  },
+  "workloads": [
+    "invoice",
+    "access_log",
+    "telemetry"
+  ],
+  "long_median_cpu_seconds": {
+    "baseline": [
+      2.639075,
+      3.473163,
+      2.251808
+    ],
+    "final": [
+      2.56272,
+      3.1534389999999997,
+      2.2996860000000003
+    ],
+    "friend": [
+      2.937315,
+      3.326407,
+      2.3997309999999996
+    ],
+    "rust": [
+      0.42595099999999997,
+      0.488195,
+      0.2869
+    ]
+  },
+  "speedup_vs_0806": 1.0355825108890404,
+  "speedup_vs_120dd1713": 1.0805497792207233,
+  "cpu_cost_vs_rust": 6.778863237072005,
+  "median_compile_cpu_seconds": {
+    "pair": 32.410000000000004,
+    "logical": 31.759999999999998
+  },
+  "median_compile_elapsed_seconds": {
+    "pair": 18.0,
+    "logical": 17.52
+  },
+  "valid_runs": 104,
+  "matching_responses": 301988,
+  "native_machine_code_proof": "incomplete"
+}
