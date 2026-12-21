@@ -833,11 +833,20 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                 Ok(true)
             }
             BinaryOp::Eq | BinaryOp::Ne | BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge => {
-                if rhs_imm >= 4096 {
+                let ordered = matches!(op, BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge);
+                // Immediate CMP must compare the same normalized RHS as the
+                // register path. In particular, 0xff is -1 for signed i8.
+                let bits = int_bits(ity);
+                let value_bits = if ordered && is_int_signed(ity) {
+                    bits.wrapping_sub(1)
+                } else {
+                    bits
+                };
+                if rhs_imm >= 4096 || (value_bits < 64 && rhs_imm >= 1u64.wrapping_shl(value_bits)) {
                     return Ok(false);
                 }
                 self.load_word(lhs, X0);
-                if matches!(op, BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge) {
+                if ordered {
                     extend_int(&mut self.b, X0, X0, ity);
                 } else {
                     mask_int(&mut self.b, X0, X0, ity);
@@ -1673,7 +1682,11 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                         self.write_operand_to(f_op, FP, neg_off(h.depth))?;
                     }
                     self.b.bind(l_end);
-                    self.fill_allocated(to);
+                    // Scalar alternatives already assigned the register in each arm.
+                    // Only the aggregate path writes the stack home directly.
+                    if !h.is_word || h.size > 8 {
+                        self.fill_allocated(to);
+                    }
                 }
             }
             Intrinsic::Repeat(_) => {
