@@ -88,6 +88,7 @@ options:
   --threads COUNT           how many threads to use (default: 1, or for build, up to one per processor)
   --seed NUMBER             what decides the interpret step's choices, such as its schedule (default: 0)
   --target TARGET           executable target: arm64-macos (default) or x86_64-linux
+  --arm64-map FILE          write an image-bound profiling symbol map for an ARM64 build
 
 options of build, object and verdict, which by default make a dev build. That specializes generic
 code, inlines small functions and allocates registers, and compiles quickly:
@@ -204,6 +205,7 @@ pub struct Arguments<'a> {
     pub codegen_output: Option<&'a str>,
     pub export_output: Option<&'a str>,
     pub image: Option<&'a str>,
+    pub arm64_map: Option<&'a str>,
     pub axioms: Vec<&'a str>,
     /// Their names have dots, unlike a foreign function's path.
     pub logic_axioms: Vec<&'a str>,
@@ -262,6 +264,7 @@ impl<'a> Arguments<'a> {
             codegen_output: None,
             export_output: None,
             image: None,
+            arm64_map: None,
             axioms: Vec::new(),
             logic_axioms: Vec::new(),
             logic: Vec::new(),
@@ -360,6 +363,7 @@ impl<'a> Arguments<'a> {
             return Err(String::from("error: only `interpret` takes `--seed`"));
         }
         arguments.check_image()?;
+        arguments.check_arm64_map()?;
         arguments.check_processor()?;
         arguments.check_mir()?;
         if arguments.is_trial && !matches!(arguments.step, Step::Theorem) {
@@ -440,6 +444,21 @@ impl<'a> Arguments<'a> {
             Some(path) if path == self.output => Err(format!("error: both outputs are {path}")),
             _ => Ok(()),
         }
+    }
+
+    fn check_arm64_map(&self) -> Result<(), String> {
+        let Some(path) = self.arm64_map else {
+            return Ok(());
+        };
+        if !matches!(self.step, Step::Build) || !matches!(self.target, Target::Arm64Macos)
+            || self.is_incremental
+        {
+            return Err(String::from("error: `--arm64-map` needs a non-incremental ARM64 build"));
+        }
+        if path == self.output || self.may_read(path) {
+            return Err(format!("error: writing the ARM64 map to {path} would overwrite a build file"));
+        }
+        Ok(())
     }
 
     fn check_incremental(&self) -> Result<(), String> {
@@ -613,6 +632,7 @@ impl<'a> Arguments<'a> {
             "--codegen-output" => return Err(format!("error: {value} doesn't end in `.rtc`")),
             "--if-io-tests" => self.if_io_tests.push(value),
             "--image" => self.image = Some(value),
+            "--arm64-map" => self.arm64_map = Some(value),
             "--axiom" if value.contains(".") => self.logic_axioms.push(value),
             "--axiom" => self.axioms.push(value),
             "--logic" => self.logic.push(value),

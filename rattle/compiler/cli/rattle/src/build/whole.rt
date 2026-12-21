@@ -33,6 +33,16 @@ pub fn write_executable(
     steps::check_ids(&crates, arguments.crate_name)?;
 
     if matches!(arguments.target, Target::Arm64Macos) {
+        if let Some(path) = arguments.arm64_map {
+            let (image, map) = arm64_macos::compile_program_with_map(
+                &crates,
+                arguments.crate_name,
+                arguments.image,
+                arguments.limits,
+            )?;
+            disk::write_executable_bytes(arguments.output, &image)?;
+            return disk::write(path, map.as_bytes());
+        }
         let image = arm64_macos::compile_program(
             &crates,
             arguments.crate_name,

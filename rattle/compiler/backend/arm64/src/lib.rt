@@ -28,7 +28,7 @@ use crate::data::{EncodedData, Interner};
 use crate::macho::LayoutOffsets;
 use crate::runtime::rt_key;
 use base::ItemId;
-use codegen::Unit;
+use codegen::{Named, Unit};
 use foreign::{Crossing, Role};
 use layout::{ItemMap, Types};
 use limits::CompilationConfig;
@@ -95,16 +95,39 @@ pub fn compile_program(
     foreign_dylib: Option<&str>,
     limits: CompilationConfig,
 ) -> Result<Vec<u8>, String> {
+    let (image, _) = compile_program_inner(crates, main_crate, foreign_dylib, limits, false)?;
+    Ok(image)
+}
+
+/// Emit a reproducible symbol map without changing the executable's layout or bytes.
+#[partial]
+pub fn compile_program_with_map(
+    crates: &[Unit],
+    main_crate: &str,
+    foreign_dylib: Option<&str>,
+    limits: CompilationConfig,
+) -> Result<(Vec<u8>, String), String> {
+    compile_program_inner(crates, main_crate, foreign_dylib, limits, true)
+}
+
+#[partial]
+fn compile_program_inner(
+    crates: &[Unit],
+    main_crate: &str,
+    foreign_dylib: Option<&str>,
+    limits: CompilationConfig,
+    want_map: bool,
+) -> Result<(Vec<u8>, String), String> {
     // 1. Index all MIR declarations, functions, statics, thread-locals, and foreign crossings
     let mut item_map = ItemMap::new(limits);
-    let mut funcs: HashMap<u64, &PackedFunction> = HashMap::new();
+    let mut funcs: HashMap<u64, &Named<PackedFunction>> = HashMap::new();
     let mut statics: HashMap<u64, &PackedDeclaration> = HashMap::new();
     let mut locals: HashMap<u64, &PackedDeclaration> = HashMap::new();
     let mut foreign_adapters: HashMap<u64, Crossing> = HashMap::new();
 
     for unit in crates {
         for f in unit.functions() {
-            funcs.insert(f.id().to_bits(), f.item());
+            funcs.insert(f.id().to_bits(), f);
         }
         for d in unit.declarations() {
             let decl = d.item().get();
@@ -195,7 +218,7 @@ pub fn compile_program(
                     callee.id.to_bits()
                 ));
             };
-            let func = pf.get();
+            let func = pf.item().get();
             let buf = emit::compile_function(
                 &mut types,
                 &func,
@@ -554,5 +577,38 @@ pub fn compile_program(
         &imports,
         active_dylib,
     );
-    Ok(image)
+    let mut map = String::new();
+    if want_map {
+        map.push_str("sha256\t");
+        for byte in sha256::sha256(&image) {
+            map.push_str(&format!("{byte:02x}"));
+        }
+        map.push_str("\nimage_offset\tbyte_count\tkind\tinstance\titem_id\tname\n");
+        for (key, buffer) in &code_items {
+            let Some(&offset) = offsets.get(key) else {
+                return Err(String::from("arm64: missing code offset for symbol map"));
+            };
+            let mut item_id = 0u64;
+            let name = if key.kind == KIND_FUNCTION {
+                let Some(callee) = interner.callees.get(key.id as usize) else {
+                    return Err(String::from("arm64: missing callee for symbol map"));
+                };
+                item_id = callee.id.to_bits();
+                let Some(&named) = funcs.get(&item_id) else {
+                    return Err(String::from("arm64: missing function for symbol map"));
+                };
+                String::from(named.name().as_str())
+            } else if key.kind == KIND_SYSCALL {
+                let Some(call) = interner.syscalls.get(key.id as usize) else {
+                    return Err(String::from("arm64: missing syscall for symbol map"));
+                };
+                format!("syscall::{call}")
+            } else {
+                format!("native::{}::{}", key.kind, key.id)
+            };
+            let size = buffer.byte_len();
+            map.push_str(&format!("{offset}\t{size}\t{}\t{}\t{item_id}\t{name}\n", key.kind, key.id));
+        }
+    }
+    Ok((image, map))
 }
