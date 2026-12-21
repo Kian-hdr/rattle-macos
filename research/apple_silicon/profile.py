@@ -41,6 +41,7 @@ def analyze(sample, binary_name, spans):
     starts = [start for start, _, _ in spans]
     exclusive = Counter()
     inclusive = Counter()
+    inclusive_external = Counter()
     counts = Counter()
     stack = []
 
@@ -93,18 +94,34 @@ def analyze(sample, binary_name, spans):
         category, name = label(description)
         if category == "mapped":
             inclusive[name] += count
+        elif category == "external":
+            inclusive_external[name] += count
         stack.append({"depth": depth, "count": count, "children": 0, "category": category, "name": name})
     while stack:
         finalize()
     if not roots or sum(counts.values()) != roots:
         raise ValueError("Incomplete sample graph accounting")
     mapped = [(name, count) for (category, name), count in exclusive.most_common() if category == "mapped" and count]
+    ranked = []
+    for (category, name), count in exclusive.items():
+        if category not in {"mapped", "external"} or not count:
+            continue
+        inclusive_count = inclusive[name] if category == "mapped" else inclusive_external[name]
+        ranked.append({"category": category, "name": name, "exclusive_samples": count,
+                       "inclusive_samples": inclusive_count,
+                       "exclusive_percent": round(100 * count / roots, 3),
+                       "inclusive_percent": round(100 * inclusive_count / roots, 3)})
+    ranked_exclusive = sorted(ranked, key=lambda row: (-row["exclusive_samples"], row["name"]))
+    ranked_inclusive = sorted(ranked, key=lambda row: (-row["inclusive_samples"], row["name"]))
     return {"total_samples": roots, "exclusive_categories": dict(counts),
             "mapped_functions": [{"name": name, "exclusive_samples": count,
                                   "inclusive_samples": inclusive[name],
                                   "percent_all_samples": round(100 * count / roots, 3)} for name, count in mapped],
-            "external_functions": [{"name": name, "exclusive_samples": count}
-                                   for (category, name), count in exclusive.most_common() if category == "external" and count]}
+            "external_functions": [{"name": name, "exclusive_samples": count,
+                                    "inclusive_samples": inclusive_external[name]}
+                                   for (category, name), count in exclusive.most_common() if category == "external" and count],
+            "ranked_exclusive": ranked_exclusive,
+            "ranked_inclusive": ranked_inclusive}
 
 
 def main():

@@ -27,7 +27,7 @@ Report median, minimum, maximum and median absolute deviation for CPU seconds, e
 
 The experimental `rattle build --arm64-map FILE` option writes an image-bound TSV symbol map. It is available for non-incremental native ARM64 builds. It preserves the executable's bytes and records image offset, byte count, item kind, monomorphized instance, item ID and name. The map header carries the exact executable SHA-256. On the reference worker, map and no-map builds were byte-identical to the pinned stack-optimized worker.
 
-Capture a macOS `/usr/bin/sample` call tree against the exact generated worker process. Use a representative input of sufficient duration, preserve the raw sample, and validate the worker's output against the oracle. Run the parser from the repository root:
+Capture a macOS `/usr/bin/sample` call tree against the exact generated worker process. Use a representative input of sufficient duration, preserve the raw sample, and validate the worker's output against the oracle. `profile_collect.py` resolves the long fixtures from `long_run/` or from a flat fixture directory, waits until the worker is running, and rejects an empty or unmapped call tree. Run the parser from the repository root:
 
 ```bash
 python3 research/apple_silicon/profile.py \

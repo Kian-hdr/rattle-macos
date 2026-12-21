@@ -13,6 +13,18 @@ from benchmark import admission, digest, write_json
 from profile import analyze, load_symbols
 
 
+def long_fixture(fixtures, kind):
+    """Accept the dataset generator layout and a flat fixture directory."""
+    candidates = (
+        (fixtures / "long_run" / f"{kind}_long.jsonl", fixtures / "long_run" / f"{kind}_long.expected.jsonl"),
+        (fixtures / f"{kind}_long.jsonl", fixtures / f"{kind}_long.expected.jsonl"),
+    )
+    for source, expected in candidates:
+        if source.is_file() and expected.is_file():
+            return source, expected
+    raise FileNotFoundError(f"missing long fixture for {kind} under {fixtures}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", required=True, type=Path)
@@ -40,19 +52,23 @@ def main():
             admission(args.usage_guard_project)
             directory = output / f"{kind}_{rep}"
             directory.mkdir()
-            source = fixtures / f"{kind}_long.jsonl"
-            expected = fixtures / f"{kind}_long.expected.jsonl"
-            response = directory / "responses.jsonl"
-            sample = directory / "sample.txt"
+            source, expected = long_fixture(fixtures, kind)
+            response = (directory / "responses.jsonl").resolve()
+            sample = (directory / "sample.txt").resolve()
             with (directory / "stdout.log").open("wb") as stdout, (directory / "stderr.log").open("wb") as stderr:
-                child = subprocess.Popen([str(binary), str(source), str(response)], cwd=binary.parent,
+                child = subprocess.Popen([str(binary), str(source.resolve()), str(response)], cwd=str(binary.parent),
                                          stdout=stdout, stderr=stderr)
                 try:
                     time.sleep(0.25)
-                    result = subprocess.run(["/usr/bin/sample", str(child.pid), str(args.duration), "1", "-mayDie",
-                                             "-file", str(sample)], capture_output=True, text=True, timeout=30)
+                    if child.poll() is not None:
+                        raise RuntimeError(f"Worker exited before sampling: {kind} rep {rep} status {child.returncode}")
+                    # Cover the whole long run. -mayDie ends the sample when the worker exits.
+                    duration = max(args.duration, 8)
+                    result = subprocess.run(["/usr/bin/sample", str(child.pid), str(duration), "1", "-mayDie",
+                                             "-file", str(sample)], capture_output=True, text=True, timeout=duration + 30)
                     (directory / "sample_tool.log").write_text(result.stdout + result.stderr)
-                    result.check_returncode()
+                    if result.returncode != 0 or not sample.is_file() or sample.stat().st_size == 0:
+                        raise RuntimeError(f"sample produced no call tree for {kind} rep {rep}: {result.stderr.strip()}")
                     status = child.wait(timeout=120)
                 finally:
                     if child.poll() is None:
@@ -62,6 +78,8 @@ def main():
             if status != 0 or not compared["correct"]:
                 raise RuntimeError(f"Profiled worker did not pass the oracle: {kind} rep {rep}")
             report = analyze(sample, binary.name, spans)
+            if report["total_samples"] <= 0 or report["exclusive_categories"].get("mapped", 0) <= 0:
+                raise RuntimeError(f"Sample call tree has no mapped worker samples: {kind} rep {rep}")
             write_json(directory / "hotspots.json", report)
             records.append({"workload": kind, "repetition": rep, "source_sha256": digest(source),
                             "expected_sha256": digest(expected), "response_sha256": digest(response),
