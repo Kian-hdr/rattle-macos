@@ -3,16 +3,20 @@
 
 //! Mixed-function register allocation for word-sized MIR locals.
 //!
-//! A local may live in a callee-saved register when its home is a single
-//! machine word. Aggregate homes stay in memory. Address-taken values are
-//! already pointer locals in this backend, so word homes can remain in
-//! registers across direct and indirect calls. Loop-weighted use counts pick
-//! the hottest locals; the rest stay in their stack homes.
+//! A local may live in a register when its home is a single machine word.
+//! Aggregate homes stay in memory. Address-taken values are already pointer
+//! locals in this backend, so word homes can remain in registers across
+//! direct and indirect calls. The hottest locals take callee-saved X19–X25.
+//! The next hottest take caller-saved X5–X7, which the emitter spills before
+//! a clobber, call, or branch. A later use reloads a dead home from its stack
+//! slot. Loop-weighted use counts pick the locals; the rest stay in their
+//! stack homes.
 
-use crate::arm64::X19;
+use crate::arm64::{X19, X5};
 use mir::{Body, Entry, Function, Local, Operand, Place, Projection, Rvalue, Statement};
 
 const REGISTER_COUNT: usize = 7; // X19..X25. X18 is reserved on Darwin.
+const CALLER_COUNT: usize = 3; // X5..X7, spilled around clobbers and calls.
 const MIN_SCORE: u64 = 3;
 
 #[derive(Drop)]
@@ -190,6 +194,26 @@ pub fn plan(func: &Function<'_>, word: &[bool]) -> Plan {
             *slot = Some(X19.wrapping_add(used as u32));
         }
         used = used.wrapping_add(1);
+    }
+    let mut caller = 0usize;
+    while caller < CALLER_COUNT {
+        let mut best: Option<usize> = None;
+        let mut best_score = MIN_SCORE.wrapping_sub(1);
+        for (index, score) in scores.iter().enumerate() {
+            let eligible = word.get(index).copied().unwrap_or(false);
+            if eligible
+                && *score > best_score
+                && registers.get(index).copied().flatten().is_none()
+            {
+                best = Some(index);
+                best_score = *score;
+            }
+        }
+        let Some(index) = best else { break; };
+        if let Some(slot) = registers.get_mut(index) {
+            *slot = Some(X5.wrapping_add(caller as u32));
+        }
+        caller = caller.wrapping_add(1);
     }
     Plan { registers, used }
 }

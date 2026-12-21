@@ -85,12 +85,17 @@ struct FrameValue {
 /// Only accept instruction encodings which are known to write at most their
 /// destination GPR and never write memory or transfer control. Unknown words
 /// are barriers. The destination is conservatively forgotten even for flags-
-/// only operations with an XZR destination.
+/// only operations with an XZR destination. Loads, `CSET`, and `CSEL` write
+/// only their destination, so a caller-saved home in another register stays live.
 fn scalar_destination(insn: u32) -> Option<u32> {
     let wide = insn & 0xFF80_0000;
     let register = insn & 0xFFE0_FC00;
     let bitfield = insn & 0xFFC0_0000;
     let logical = insn & 0xFF80_0000;
+    let load_uoff = insn & 0x3FC0_0000;
+    let load_unscaled = insn & 0x3FE0_0C00;
+    let csel = insn & 0xFFE0_0C00;
+    let cset = insn & 0xFFFF_0FE0;
     if matches!(wide, 0xD280_0000 | 0xF280_0000 | 0x9280_0000 |
         0x9100_0000 | 0x9140_0000 | 0xD100_0000 | 0xD140_0000 | 0xB100_0000 | 0xF100_0000)
         || matches!(register, 0x8B00_0000 | 0xCB00_0000 | 0xAB00_0000 | 0xEB00_0000 |
@@ -98,6 +103,10 @@ fn scalar_destination(insn: u32) -> Option<u32> {
             0x9B00_7C00 | 0x9AC0_0800 | 0x9AC0_0C00 | 0x9AC0_2000 | 0x9AC0_2400 | 0x9AC0_2800)
         || matches!(bitfield, 0xD340_0000 | 0x9340_0000)
         || matches!(logical, 0x9200_0000 | 0xB200_0000 | 0xD200_0000 | 0xF200_0000)
+        || load_uoff == 0x3940_0000
+        || load_unscaled == 0x3840_0000
+        || csel == 0x9A80_0000
+        || cset == 0x9A9F_07E0
     {
         Some(insn & 31)
     } else {
@@ -116,8 +125,12 @@ pub struct CodeBuf {
     frame_bytes: u64,
     /// Straight-line frame-slot facts for X0..X14. X15 is address scratch.
     frame_values: [Option<FrameValue>; 15],
-    /// Next caller-saved register used to keep a just-stored frame word live.
-    park_next: u32,
+    /// Stack home of a word local currently assigned to X5, X6, or X7.
+    caller_home: [Option<(i64, Width)>; 3],
+    /// False after that register was spilled or overwritten.
+    caller_live: [bool; 3],
+    /// Set while a spill store is being emitted, so the store cannot spill again.
+    spilling: bool,
 }
 
 impl CodeBuf {
@@ -129,7 +142,106 @@ impl CodeBuf {
             patches: Vec::new(),
             frame_bytes: 0,
             frame_values: [None; 15],
-            park_next: X5,
+            caller_home: [None; 3],
+            caller_live: [false; 3],
+            spilling: false,
+        }
+    }
+
+    fn caller_index(reg: u32) -> Option<usize> {
+        if reg >= X5 && reg <= X7 {
+            Some(reg.wrapping_sub(X5) as usize)
+        } else {
+            None
+        }
+    }
+
+    /// Record that `reg` (X5, X6, or X7) holds the word local at `FP + off`.
+    pub fn bind_caller_home(&mut self, reg: u32, off: i64, width: Width) {
+        if let Some(index) = Self::caller_index(reg) {
+            if let Some(slot) = self.caller_home.get_mut(index) {
+                *slot = Some((off, width));
+            }
+            if let Some(live) = self.caller_live.get_mut(index) {
+                *live = false;
+            }
+        }
+    }
+
+    pub fn caller_home_dead(&self, reg: u32) -> bool {
+        if let Some(index) = Self::caller_index(reg) {
+            self.caller_home.get(index).copied().flatten().is_some()
+                && !self.caller_live.get(index).copied().unwrap_or(false)
+        } else {
+            false
+        }
+    }
+
+    pub fn mark_caller_live(&mut self, reg: u32) {
+        if let Some(index) = Self::caller_index(reg) {
+            if self.caller_home.get(index).copied().flatten().is_some() {
+                if let Some(live) = self.caller_live.get_mut(index) {
+                    *live = true;
+                }
+            }
+        }
+    }
+
+    /// Forget a caller-saved home without writing it back. The stack home is
+    /// already the source of truth.
+    pub fn discard_caller_home(&mut self, reg: u32) {
+        if let Some(index) = Self::caller_index(reg) {
+            if let Some(live) = self.caller_live.get_mut(index) {
+                *live = false;
+            }
+        }
+    }
+
+    fn spill_caller_reg(&mut self, reg: u32) {
+        let Some(index) = Self::caller_index(reg) else {
+            return;
+        };
+        if self.spilling || !self.caller_live.get(index).copied().unwrap_or(false) {
+            return;
+        }
+        let Some((off, width)) = self.caller_home.get(index).copied().flatten() else {
+            return;
+        };
+        self.spilling = true;
+        self.store_at(width, reg, FP, off);
+        self.spilling = false;
+        if let Some(live) = self.caller_live.get_mut(index) {
+            *live = false;
+        }
+    }
+
+    fn spill_all_caller(&mut self) {
+        self.spill_caller_reg(X5);
+        self.spill_caller_reg(X6);
+        self.spill_caller_reg(X7);
+    }
+
+    /// Write live X5–X7 locals back to their stack homes. Call this before
+    /// those registers are reused for call arguments.
+    pub fn spill_caller_homes(&mut self) {
+        self.spill_all_caller();
+    }
+
+    /// Reload one dead caller-saved home from its stack slot. The load reads
+    /// memory directly, so a cached frame register cannot satisfy it.
+    pub fn reload_caller_home(&mut self, reg: u32) {
+        let Some(index) = Self::caller_index(reg) else {
+            return;
+        };
+        if self.caller_live.get(index).copied().unwrap_or(false) {
+            return;
+        }
+        let Some((off, width)) = self.caller_home.get(index).copied().flatten() else {
+            return;
+        };
+        self.load_home(width, reg, off);
+        if let Some(slot) = self.caller_live.get_mut(index) {
+            *slot = true;
         }
     }
 
@@ -137,6 +249,27 @@ impl CodeBuf {
     /// The emitter keeps SP fixed along every reachable body path until return.
     pub fn begin_frame(&mut self, frame_bytes: u64) {
         self.frame_bytes = frame_bytes;
+        self.clear_frame_values();
+    }
+
+    /// Spill caller-saved homes while SP still addresses the frame, then stop
+    /// treating the epilogue as frame operations. `LDP` and `RET` are
+    /// otherwise barriers, and a spill after `SP = FP` would write the
+    /// caller's saved return address. Home bindings stay in place: a return
+    /// is not the end of emission, and a later path still needs them.
+    pub fn end_frame(&mut self) {
+        self.spill_all_caller();
+        self.frame_bytes = 0;
+        self.caller_live = [false; 3];
+        self.clear_frame_values();
+    }
+
+    /// Resume frame tracking after an epilogue so a later path still spills
+    /// and restores caller-saved homes. Those homes are dead here because the
+    /// return path already wrote them back.
+    pub fn resume_frame(&mut self, frame_bytes: u64) {
+        self.frame_bytes = frame_bytes;
+        self.caller_live = [false; 3];
         self.clear_frame_values();
     }
 
@@ -212,8 +345,14 @@ impl CodeBuf {
     pub fn emit(&mut self, insn: u32) {
         if self.frame_bytes != 0 {
             if let Some(reg) = scalar_destination(insn) {
+                if !self.spilling {
+                    self.spill_caller_reg(reg);
+                }
                 self.forget_register(reg);
             } else {
+                if !self.spilling {
+                    self.spill_all_caller();
+                }
                 self.clear_frame_values();
             }
         }
@@ -231,13 +370,20 @@ impl CodeBuf {
     }
 
     pub fn bind(&mut self, label: usize) {
+        // Fallthrough reaches the join with live homes, so spill on this path
+        // before the label. A branch already spilled and jumps to the label,
+        // skipping this store: spilling at the join itself would write a
+        // clobbered X5–X7 over the home the branch had saved.
+        self.spill_all_caller();
         self.clear_frame_values();
         if let Some(slot) = self.labels.get_mut(label) {
             *slot = Some(self.words.len());
         }
+        self.caller_live = [false; 3];
     }
 
     pub fn b(&mut self, label: usize) {
+        self.spill_all_caller();
         self.clear_frame_values();
         let word_idx = self.words.len();
         self.words.push(NOP);
@@ -249,6 +395,7 @@ impl CodeBuf {
     }
 
     pub fn b_cond(&mut self, cond: Cond, label: usize) {
+        self.spill_all_caller();
         self.clear_frame_values();
         let word_idx = self.words.len();
         self.words.push(NOP);
@@ -260,6 +407,7 @@ impl CodeBuf {
     }
 
     pub fn cbz(&mut self, rt: u32, label: usize) {
+        self.spill_all_caller();
         self.clear_frame_values();
         let word_idx = self.words.len();
         self.words.push(NOP);
@@ -271,6 +419,7 @@ impl CodeBuf {
     }
 
     pub fn cbnz(&mut self, rt: u32, label: usize) {
+        self.spill_all_caller();
         self.clear_frame_values();
         let word_idx = self.words.len();
         self.words.push(NOP);
@@ -401,6 +550,9 @@ impl CodeBuf {
 
     /// Jump directly to a symbolic item with a PC-relative `B`.
     pub fn jump_item(&mut self, target: ItemKey) {
+        // The next emitted statement is a different path. Spill while SP still
+        // names the frame so that path reloads homes from their stack slots.
+        self.spill_all_caller();
         self.clear_frame_values();
         let word_idx = self.words.len();
         self.words.push(b_rel(0));
@@ -413,6 +565,7 @@ impl CodeBuf {
 
     /// Call a symbolic item with a PC-relative `BL`.
     pub fn call_item(&mut self, target: ItemKey) {
+        self.spill_all_caller();
         self.clear_frame_values();
         let word_idx = self.words.len();
         self.words.push(bl_rel(0));
@@ -479,8 +632,25 @@ impl CodeBuf {
         }
     }
 
+    /// Load a caller-saved home from its frame slot, bypassing cached registers.
+    fn load_home(&mut self, w: Width, rt: u32, off: i64) {
+        self.forget_register(rt);
+        if off >= -256 && off <= 255 {
+            self.words.push(ldur(w, rt, FP, off));
+        } else {
+            self.sub_const(X15, FP, (0i64.wrapping_sub(off)) as u64);
+            self.words.push(ldr_uoff(w, rt, X15, 0));
+        }
+        if rt < X15 {
+            self.remember_frame_value(rt, off, w);
+        }
+    }
+
     /// Load `w` bytes from `[base + off]` into `rt` (uses X15 as scratch for large/unaligned offsets).
     pub fn load_at(&mut self, w: Width, rt: u32, base: u32, off: i64) {
+        if !self.spilling {
+            self.spill_caller_reg(rt);
+        }
         let known_frame = self.known_frame_access(w, base, off);
         let rebased = self.frame_scaled_offset(w, rt, base, off);
         if known_frame && rt < X15 && (off >= -256 || rebased.is_some()) {
@@ -548,22 +718,6 @@ impl CodeBuf {
         if known_frame && rt < X15 {
             self.remember_frame_value(rt, off, w);
         }
-    }
-
-    /// Keep a just-stored frame word in X5, X6, or X7. The next statement
-    /// usually reuses X0, so a later reload can move from the parked register
-    /// instead of reading the stack again. A clobber or branch drops the fact
-    /// and the stack home remains the source of truth.
-    pub fn park_frame_copy(&mut self, rs: u32, off: i64, w: Width) {
-        if self.frame_bytes == 0 || rs >= X15 || !self.known_frame_access(w, FP, off) {
-            return;
-        }
-        let reg = self.park_next;
-        self.park_next = if reg == X7 { X5 } else { reg.wrapping_add(1) };
-        if reg != rs {
-            self.emit(mov_reg(reg, rs));
-        }
-        self.remember_frame_value(reg, off, w);
     }
 
     /// Inline copy of `size` bytes from `[src_reg + src_off]` to `[dst_reg + dst_off]`.
