@@ -1,0 +1,31 @@
+-- Validate the actual MIR target record under the existing generic target obligations.
+from RattleLanguage.Target use arm64_macos, x86_64, word_bytes, int_align
+from RattleOwnership.Values use IsValidTarget
+from RattleSpecs.ThisTarget use targeting
+from std.Path use refl, ◌≡◌, ap
+from std.Logic use ◌≢◌
+
+pub valid-arm64-target : IsValidTarget arm64_macos
+valid-arm64-target = record {
+  pointer_align = (3, refl);
+  int_max_align = (4, refl);
+  max_atomic_size = (3, refl);
+  page_size = (14, refl);
+  pointers_fit = omega;
+  has_futexes = omega;
+}
+
+pub native-page-size : arm64_macos.page_size ≡ 16384
+native-page-size = refl
+
+pub native-pointer-width : word_bytes arm64_macos ≡ 8
+native-pointer-width = refl
+
+pub native-i128-align : int_align arm64_macos 16 ≡ 16
+native-i128-align = refl
+
+pub target-binding : (targeting arm64_macos).target ≡ arm64_macos
+target-binding = refl
+
+pub distinct-target : arm64_macos ≢ x86_64
+distinct-target same = absurd (omega (ap (λ target. target.page_size) same))
