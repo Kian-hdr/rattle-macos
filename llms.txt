@@ -8,6 +8,8 @@
 - [Benchmark methods and results](https://github.com/Kian-hdr/rattle-macos/blob/main/benchmarks/README.md): comparison, data and reproduction.
 - [Machine-readable metrics](https://github.com/Kian-hdr/rattle-macos/blob/main/benchmarks/metrics.json): published measurements.
 - [Verification status](https://github.com/Kian-hdr/rattle-macos/blob/main/docs/VERIFICATION.md): partial proofs and open native refinement.
+- [Original Rattle by Anthropic](https://github.com/anthropics/rattle): upstream language, AnTT and x86/Linux model.
+- [Community macOS base](https://github.com/xymoxy/rattle): direct inherited native backend.
 - [Provenance](https://github.com/Kian-hdr/rattle-macos/blob/main/docs/PROVENANCE.md): upstream and pinned revisions.
 - [Contributing](https://github.com/Kian-hdr/rattle-macos/blob/main/CONTRIBUTING.md): community development.
 - [Roadmap](https://github.com/Kian-hdr/rattle-macos/blob/main/docs/ROADMAP.md): next work and acceptance criteria.

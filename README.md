@@ -1,18 +1,22 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/rattle-wordmark-dark.svg">
-    <img src="docs/assets/rattle-wordmark-light.svg" width="640" alt="Rattle for macOS">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/rattle-wordmark-mono-dark.svg">
+    <img src="docs/assets/rattle-wordmark-mono-light.svg" width="640" alt="Rattle for macOS">
   </picture>
 </p>
 <p align="center">Native ARM64 compiler research for Apple Silicon.</p>
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/rattle-mark-dark.svg">
-    <img src="docs/assets/rattle-mark-light.svg" width="128" height="128" alt="Rattle macOS icon: a copper rattlesnake">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/rattle-macos-dark.png">
+    <img src="docs/assets/rattle-macos-light.png" width="128" height="128" alt="Rattle for macOS — monochrome icon rendered by Apple Icon Composer">
   </picture>
 </p>
-<p align="center"><a href="https://github.com/Kian-hdr/rattle-macos/releases/download/v0.1.0-alpha.1/rattle-macos-v0.1.0-alpha.1-arm64.tar.gz"><img src="docs/assets/downloads/download-apple-silicon.svg" width="240" height="48" alt="Download for macOS"></a></p>
+<p align="center"><a href="https://github.com/Kian-hdr/rattle-macos/releases/download/v0.1.0-alpha.1/rattle-macos-v0.1.0-alpha.1-arm64.tar.gz"><picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/downloads/download-macos-mono-dark.svg">
+    <img src="docs/assets/downloads/download-macos-mono-light.svg" width="240" height="48" alt="Download for macOS">
+  </picture></a></p>
 <p align="center"><a href="https://github.com/Kian-hdr/rattle-macos/releases/tag/v0.1.0-alpha.1">v0.1.0-alpha.1 experimental preview</a> · ARM64 CLI archive · Apache-2.0</p>
+<p align="center"><a href="https://github.com/anthropics/rattle">Original Rattle by Anthropic</a> · <a href="https://github.com/xymoxy/rattle">Community macOS base</a></p>
 <p align="center"><a href="docs/INSTALL.md">Install</a> · <a href="benchmarks/README.md">Performance</a> · <a href="docs/ARCHITECTURE.md">Architecture</a> · <a href="docs/VERIFICATION.md">Verification</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
 
 ## Overview
@@ -32,13 +36,28 @@ Rattle is a Rust-like research language designed around formal specifications an
 > [!IMPORTANT]
 > This is a research preview. The measured application builds use the unproved compilation path. Complete machine-code verification for emitted ARM64 Mach-O programs, Darwin interfaces, and the optimized pipeline remains an open research task. The existing self-hosted compiler artifact has an ad-hoc signature and is not Developer ID notarized. See the [verification boundaries](docs/VERIFICATION.md) and [installation requirements](docs/INSTALL.md).
 
+## Upstream and related repositories
+
+This port preserves the public source history of the original language and the community macOS implementation. The following links give the primary sources and useful context for further research.
+
+| Repository | Relationship to this project |
+|---|---|
+| [anthropics/rattle](https://github.com/anthropics/rattle) | Original Rattle language and formal-verification research by Anthropic. |
+| [Rattle compiler and language](https://github.com/anthropics/rattle/tree/main/rattle) | Compiler, program logic, standard library and examples in the original repository. |
+| [AnTT](https://github.com/anthropics/rattle/tree/main/antt) | Original proof assistant for contracts and proofs. |
+| [x86 and Linux model](https://github.com/anthropics/rattle/tree/main/x86-model) | Original formal processor and host model. |
+| [xymoxy/rattle](https://github.com/xymoxy/rattle) | Direct upstream community Apple Silicon port on which our experiments build. |
+| [Agentic Coding Language Benchmark](https://github.com/Kian-hdr/agentic-coding-language-benchmark/tree/cd039604d5bc83a08f22417ce0760e19dcf8829b) | Pinned public workload source, fixtures and measurement harness used here. |
+
+Other independent efforts are worth following: [punnerud/rattle-macos](https://github.com/punnerud/rattle-macos) and [roscopeco/rattle (LLVM-based macOS port)](https://github.com/roscopeco/rattle/tree/macos-arm64/port-macos). See the [upstream macOS discussion](https://github.com/anthropics/rattle/issues/48) for wider context. These projects pursue their own implementations; they are not benchmark baselines for this release.
+
 ## Performance on Apple Silicon
 
 **3.90× geometric-mean CPU speedup** was measured across three long, matched application workloads against our previous stack-optimized Rattle variant. Whole-program MIR optimization achieved 3.89×. The experiment validated 116/116 executions with 179,108 matching responses; the earlier baseline suite validated 145/145 with 223,885 matching responses.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/benchmark-cpu-dark.svg">
-  <img src="docs/assets/benchmark-cpu-light.svg" alt="Application CPU time on Apple M5 versus the prior stack optimizer and Rust. Each-crate MIR achieved 3.90 times speedup across three long workloads.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/benchmark-cpu-mono-dark.svg">
+  <img src="docs/assets/benchmark-cpu-mono-light.svg" alt="Application CPU time on Apple M5 versus the prior stack optimizer and Rust. Each-crate MIR achieved 3.90 times speedup across three long workloads.">
 </picture>
 
 | Long workload | Prior stack | MIR each-crate | MIR whole | Rust O3 | Speedup |
@@ -144,6 +163,6 @@ The [research roadmap](docs/ROADMAP.md) and [open issues](https://github.com/Kia
 
 ## License and attribution
 
-[Apache License 2.0](LICENSE) for the upstream project and eligible original contributions. See [NOTICE](NOTICE) and [third-party source provenance](docs/PROVENANCE.md). Commercial use, research, education and development are permitted under the applicable terms. This independent research project preserves the contributions and attribution of Anthropic and the community macOS port. The rattlesnake artwork is original vector branding for this port.
+[Apache License 2.0](LICENSE) for the upstream project and eligible original contributions. See [NOTICE](NOTICE) and [third-party source provenance](docs/PROVENANCE.md). Commercial use, research, education and development are permitted under the applicable terms. This independent research project preserves the contributions and attribution of Anthropic and the community macOS port. The grayscale rattlesnake artwork is original to this port. The editable [Apple Icon Composer project](docs/assets/Rattle.icon/) and [rendering notes](docs/assets/README.md) accompany the light and dark macOS exports.
 
 Apple Silicon optimization research and publication by Kian Konrad.

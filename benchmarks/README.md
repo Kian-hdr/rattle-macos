@@ -13,8 +13,8 @@ December 21, 2026. Apple M5, macOS 27.2.1. These experiments compare unproved ap
 Each-crate geometric mean of the three pairwise CPU ratios is **3.898×** vs prior stack. Whole-program is **3.885×**. Against Rust, the each-crate candidate still consumes **7.299×** the process CPU time. Each-crate CPU reductions for the three workloads are about 74.9%, 76.1%, and 71.9%. The candidate worker is 805,776 bytes vs 641,616 bytes (+25.6%). In one build per configuration, the prior stack took 12.56 s, per-crate 20.26 s, whole-program 20.15 s and Rust 2.28 s; these are build observations, not repeated measurements.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../docs/assets/benchmark-cpu-dark.svg">
-  <img src="../docs/assets/benchmark-cpu-light.svg" alt="CPU time across three matched long workloads">
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/assets/benchmark-cpu-mono-dark.svg">
+  <img src="../docs/assets/benchmark-cpu-mono-light.svg" alt="CPU time across three matched long workloads">
 </picture>
 
 | Baseline long workload | Original community (s) | Prior stack (s) | Scalar (s) | Inline (s) | Rust (s) |
