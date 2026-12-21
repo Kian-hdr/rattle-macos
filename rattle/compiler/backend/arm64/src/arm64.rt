@@ -283,28 +283,40 @@ pub fn decode_logical_imm(n: u32, immr: u32, imms: u32) -> Option<u64> {
     Some(out)
 }
 
-/// Encode `imm` as a 64-bit logical immediate `(N, immr, imms)`, if one exists.
+/// Encode `imm` as a 64-bit logical immediate `(N, immr, imms)`.
+/// An encodable value repeats a power-of-two element containing one rotated
+/// run of ones. Recognize that element instead of decoding all 8192 fields.
 #[partial]
 pub fn encode_logical_imm(imm: u64) -> Option<(u32, u32, u32)> {
     if imm == 0 || imm == u64::MAX {
         return None;
     }
-    let mut n: u32 = 0;
-    while n < 2 {
-        let mut immr: u32 = 0;
-        while immr < 64 {
-            let mut imms: u32 = 0;
-            while imms < 64 {
-                if let Some(decoded) = decode_logical_imm(n, immr, imms) {
-                    if decoded == imm {
-                        return Some((n, immr, imms));
-                    }
-                }
-                imms = imms.wrapping_add(1);
+    let mut size = 2u32;
+    while size <= 64 {
+        let mask = if size == 64 { u64::MAX } else { 1u64.wrapping_shl(size).wrapping_sub(1) };
+        let element = imm & mask;
+        if element != 0 && element != mask {
+            let mut repeated = element;
+            let mut span = size;
+            while span < 64 {
+                repeated |= repeated.wrapping_shl(span);
+                span = span.wrapping_mul(2);
             }
-            immr = immr.wrapping_add(1);
+            if repeated == imm {
+                let mut r = 0u32;
+                while r < size {
+                    let run = ror_elem(element, size.wrapping_sub(r), size);
+                    if (run & run.wrapping_add(1)) == 0 {
+                        let ones = run.count_ones();
+                        let imms = (0u32.wrapping_sub(size.wrapping_mul(2)) | ones.wrapping_sub(1)) & 63;
+                        let n = if size == 64 { 1 } else { 0 };
+                        return Some((n, r, imms));
+                    }
+                    r = r.wrapping_add(1);
+                }
+            }
         }
-        n = n.wrapping_add(1);
+        size = size.wrapping_mul(2);
     }
     None
 }
