@@ -5,7 +5,7 @@
   </picture>
 </p>
 <p align="center"><img src="docs/assets/rattle-icon.svg" width="96" height="96" alt="Rattle macOS research project icon"></p>
-<p align="center"><a href="https://github.com/Kian-hdr/rattle-macos/releases/download/v0.1.0-alpha.1/rattle-macos-v0.1.0-alpha.1-arm64.tar.gz"><img src="docs/assets/downloads/macos.svg" width="240" height="48" alt="Download for macOS"></a></p>
+<p align="center"><a href="https://github.com/Kian-hdr/rattle-macos/releases/download/v0.1.0-alpha.1/rattle-macos-v0.1.0-alpha.1-arm64.tar.gz"><img src="docs/assets/downloads/macos-download.svg" width="240" height="48" alt="Download for macOS"></a></p>
 <p align="center"><a href="https://github.com/Kian-hdr/rattle-macos/releases/tag/v0.1.0-alpha.1">Experimental v0.1.0-alpha.1</a> · ARM64 command-line archive · Tested on Apple M5, macOS 27.2.1</p>
 <p align="center"><a href="docs/INSTALL.md">Install and run</a> · <a href="benchmarks/README.md">Benchmarks</a> · <a href="docs/ARCHITECTURE.md">Architecture</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
 
