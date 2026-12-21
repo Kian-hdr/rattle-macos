@@ -66,7 +66,7 @@ flowchart LR
     end
 ```
 
-This is an explanatory memory diagram for the `known_frame_access`, `frame_scaled_offset`, `cached_frame_register`, load and store paths. It is not a measured register-pressure trace or an assertion that all stores vanish. The historical alternative [scalar and inlining branch](https://github.com/Kian-hdr/rattle-macos/tree/research/scalar-inline) contains a separate conservative allocator, its model and tests.
+This is an explanatory memory diagram for the `known_frame_access`, `frame_scaled_offset`, `cached_frame_register`, load and store paths. It is not a measured register-pressure trace or an assertion that all stores vanish. The historical alternative [scalar and inlining snapshot](https://github.com/Kian-hdr/rattle-macos/tree/research/scalar-inline) contains a separate conservative allocator, its model and tests.
 
 ## Native image and runtime
 

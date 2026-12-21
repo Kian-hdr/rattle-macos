@@ -16,4 +16,4 @@ Copy a prompt into a coding assistant working with the public source. Review the
 
 **Continue proof research**
 
-> Read docs/VERIFICATION.md and docs/ROADMAP.md. Check the relevant research branch and negative-control tests. Identify one bounded open issue and propose a testable change with the correct target and proof assumptions. Preserve existing verification claims and separate the empirical and theorem-backed evidence.
+> Read docs/VERIFICATION.md and docs/ROADMAP.md. Check the relevant research snapshot or branch and negative-control tests. Identify one bounded open issue and propose a testable change with the correct target and proof assumptions. Preserve existing verification claims and separate the empirical and theorem-backed evidence.

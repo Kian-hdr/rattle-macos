@@ -1,50 +1,87 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
-    <img src="docs/assets/banner-light.svg" width="960" alt="Rattle for macOS — Native ARM64 compiler research">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/rattle-wordmark-dark.svg">
+    <img src="docs/assets/rattle-wordmark-light.svg" width="640" alt="Rattle for macOS">
   </picture>
 </p>
-<p align="center"><img src="docs/assets/rattle-icon.svg" width="96" height="96" alt="Rattle macOS research project icon"></p>
-<p align="center"><a href="https://github.com/Kian-hdr/rattle-macos/releases/download/v0.1.0-alpha.1/rattle-macos-v0.1.0-alpha.1-arm64.tar.gz"><img src="docs/assets/downloads/macos-download.svg" width="240" height="48" alt="Download for macOS"></a></p>
-<p align="center"><a href="https://github.com/Kian-hdr/rattle-macos/releases/tag/v0.1.0-alpha.1">Experimental v0.1.0-alpha.1</a> · ARM64 command-line archive · Tested on Apple M5, macOS 27.2.1</p>
-<p align="center"><a href="docs/INSTALL.md">Install and run</a> · <a href="benchmarks/README.md">Benchmarks</a> · <a href="docs/ARCHITECTURE.md">Architecture</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
+<p align="center">Native ARM64 compiler research for Apple Silicon.</p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/rattle-mark-dark.svg">
+    <img src="docs/assets/rattle-mark-light.svg" width="128" height="128" alt="Rattle macOS icon: a copper rattlesnake">
+  </picture>
+</p>
+<p align="center"><a href="https://github.com/Kian-hdr/rattle-macos/releases/download/v0.1.0-alpha.1/rattle-macos-v0.1.0-alpha.1-arm64.tar.gz"><img src="docs/assets/downloads/download-apple-silicon.svg" width="240" height="48" alt="Download for macOS"></a></p>
+<p align="center"><a href="https://github.com/Kian-hdr/rattle-macos/releases/tag/v0.1.0-alpha.1">v0.1.0-alpha.1 experimental preview</a> · ARM64 CLI archive · Apache-2.0</p>
+<p align="center"><a href="docs/INSTALL.md">Install</a> · <a href="benchmarks/README.md">Performance</a> · <a href="docs/ARCHITECTURE.md">Architecture</a> · <a href="docs/VERIFICATION.md">Verification</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
 
-## A native experimental Rattle compiler for Apple Silicon
+## Overview
 
-Rattle is a Rust-like research programming language with contracts and proofs written in the AnTT proof assistant. This independent port builds on [Anthropic Rattle](https://github.com/anthropics/rattle) and the [community macOS port](https://github.com/xymoxy/rattle). It directly emits native ARM64 Mach-O programs and experiments with reuse of upstream MIR optimization for the Apple Silicon backend.
+Rattle is a Rust-like research language designed around formal specifications and proofs. Its source language supports contracts checked with the AnTT proof assistant, and its compiler uses an intermediate representation called MIR. The upstream research investigates correctness all the way down to executable machine bytes. Learn more from [Anthropic's Rattle repository](https://github.com/anthropics/rattle) and the [original language documentation](rattle/README.md).
+
+**Rattle for macOS** is an independent continuation of the [community Apple Silicon port](https://github.com/xymoxy/rattle). It brings native ARM64 Mach-O compilation to macOS and experiments with applying Rattle's existing MIR rewrites before native ARM64 lowering. The source, benchmark observations, partial formal models, and reproducible research checkpoints are published so developers can understand and extend the work.
+
+| Capability | Preview status |
+|---|---|
+| Native Apple Silicon compilation | Emits an ARM64 Mach-O executable directly, including an ad-hoc code signature. A strict O3 hello-world smoke build passed. |
+| MIR optimization | Experimental `-O3` each-crate and `--whole-program` modes. Use `--no-fallback` to require the optimized path. |
+| Compiler introspection | `--arm64-map` emits an image-bound symbol map for identifying emitted code and profiling. |
+| Formal models | Initial ARM64 instruction and pure MIR target proof fixtures were checked, including negative controls. |
+| macOS compatibility | Preview tested on Apple M5, macOS 27.2.1. Broader Apple Silicon and macOS 26 qualification remain open. |
 
 > [!IMPORTANT]
-> Research preview. Application measurements use unproved builds. Partial ARM64 instruction and MIR target proofs have been checked, and the end-to-end theorem for emitted ARM64 machine code and Darwin interfaces is still open. macOS 26 and broader Apple Silicon qualification are future work. See [verification status](docs/VERIFICATION.md).
+> This is a research preview. The measured application builds use the unproved compilation path. Complete machine-code verification for emitted ARM64 Mach-O programs, Darwin interfaces, and the optimized pipeline remains an open research task. The existing self-hosted compiler artifact has an ad-hoc signature and is not Developer ID notarized. See the [verification boundaries](docs/VERIFICATION.md) and [installation requirements](docs/INSTALL.md).
 
-## Performance
+## Performance on Apple Silicon
 
-**3.90× geometric-mean CPU speedup** over our previous stack-optimized Rattle variant, across three long matched application workloads. The each-crate MIR experiment passed **116/116** executions across the comparison suite, with 179,108 matching responses. Whole-program mode achieved 3.89×. Results are from one Apple M5 host.
+**3.90× geometric-mean CPU speedup** was measured across three long, matched application workloads against our previous stack-optimized Rattle variant. Whole-program MIR optimization achieved 3.89×. The experiment validated 116/116 executions with 179,108 matching responses; the earlier baseline suite validated 145/145 with 223,885 matching responses.
 
-![Long-run CPU time comparison for prior stack optimization, per-crate and whole-program MIR, and Rust](docs/assets/benchmark_cpu.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/benchmark-cpu-dark.svg">
+  <img src="docs/assets/benchmark-cpu-light.svg" alt="Application CPU time on Apple M5 versus the prior stack optimizer and Rust. Each-crate MIR achieved 3.90 times speedup across three long workloads.">
+</picture>
 
-| Long workload | Prior stack CPU | MIR each-crate CPU | Speedup |
-|---|---:|---:|---:|
-| Invoice | 10.97 s | 2.75 s | 3.99× |
-| Access log | 14.70 s | 3.52 s | 4.18× |
-| Telemetry | 8.72 s | 2.45 s | 3.56× |
+| Long workload | Prior stack | MIR each-crate | MIR whole | Rust O3 | Speedup |
+|---|---:|---:|---:|---:|---:|
+| Invoice | 10.97 s | 2.75 s | 2.77 s | 0.42 s | 3.99× |
+| Access log | 14.70 s | 3.52 s | 3.46 s | 0.48 s | 4.18× |
+| Telemetry | 8.72 s | 2.45 s | 2.50 s | 0.30 s | 3.56× |
 
-The optimized worker is 25.6% larger, one observed build increased from 12.56 to 20.26 seconds, and its geometric-mean CPU time remains 7.30× the same-source optimized Rust worker. [Full data, methods and reproducibility](benchmarks/README.md).
+These are median process CPU seconds from three long repetitions on one Apple M5 host running macOS 27.2.1. The candidate worker grew from 641,616 to 805,776 bytes (+25.6%). One build observation increased from 12.56 to 20.26 seconds. The per-crate optimized worker consumed 7.30× the geometric-mean CPU time of the same-source Rust worker. Comparative measurements apply to these unproved workloads and these exact compiler revisions.
 
-## Quick start
-
-Clone the source at the experimental release tag and unpack the matching CLI archive into the checkout's `build/` directory, following [installation instructions](docs/INSTALL.md). Run the bundled compiler and build a small program using the checked experiment's explicit O3 path.
+The [benchmark report](benchmarks/README.md) includes the full test methodology, earlier variants, raw observations, medians, fixture provenance, machine-readable results, and reproduction commands. Confirm the published data independently without building the toolchain:
 
 ```bash
+python3 benchmarks/verify_results.py
+```
+
+## Install and run
+
+Use an Apple Silicon Mac with Git and Python 3.10 or newer. The release archive contains the compiler and its matching AnTT dynamic library. Retrieve the matching source and verify the archive checksum before extraction.
+
+```bash
+git clone --branch v0.1.0-alpha.1 https://github.com/Kian-hdr/rattle-macos.git
+cd rattle-macos
+mkdir -p build
+curl -fLO https://github.com/Kian-hdr/rattle-macos/releases/download/v0.1.0-alpha.1/rattle-macos-v0.1.0-alpha.1-arm64.tar.gz
+curl -fLO https://github.com/Kian-hdr/rattle-macos/releases/download/v0.1.0-alpha.1/SHA256SUMS.txt
+shasum -a 256 -c SHA256SUMS.txt
+tar -xzf rattle-macos-v0.1.0-alpha.1-arm64.tar.gz -C build
 ./build/rattle --help
+```
+
+Compile and run the bundled example through the experimental O3 route:
+
+```bash
 RATTLE_PORT_ROOT="$PWD" RATTLE_BIN="$PWD/build/rattle" \
   ./research/arm64_optimizer/build-worker.sh \
   rattle/tests/programs/hello/src/main.rt build/hello --no-fallback
 ./build/hello
 ```
 
-Expected output is `hello`. A Darwin native proof is not implied by compiling or running this example.
+Expected output: `hello`. Add `--whole-program` for the alternative optimizer scope, or `--arm64-map build/hello.map.tsv` to obtain the image-bound map. For the native community bootstrap and full source build, follow [installation](docs/INSTALL.md) and the [bootstrap guide](rattle/bootstrap/macos/README.md). Building the entire compiler or reproducing the full benchmark suite can take substantial time and disk space.
 
-## How it works
+## Compiler architecture
 
 ```mermaid
 flowchart TD
@@ -60,19 +97,53 @@ flowchart TD
     I -. "native refinement open" .-> G
 ```
 
-Explore the [compiler pipeline, Mach-O layout, stack memory and register use](docs/ARCHITECTURE.md), [formal models and proof boundaries](docs/VERIFICATION.md), and [capabilities and use cases](docs/USE_CASES.md).
+The experimental optimizer invokes the upstream rewrite machinery before the native backend emits instructions. The previous stack optimization also uses fixed frame geometry and a conservative cache of exact-width frame values. In a representative 512-byte frame, a slot originally addressed as `FP - 320` can be accessed at `SP + 192` when the instruction's alignment and range conditions are satisfied.
 
-## Continue the research
+```mermaid
+flowchart LR
+    A["FP − depth"] --> B["Materialize address"] --> C["Load slot"]
+    D["SP + frame size − depth"] --> E["Scaled load"]
+```
 
-Start with [CONTRIBUTING.md](CONTRIBUTING.md), the [research roadmap](docs/ROADMAP.md), the [open issues](https://github.com/Kian-hdr/rattle-macos/issues) and the [agent entry point](AGENTS.md). The prior scalar-register and bounded-inlining experiments and the incomplete native target proof branch are accessible separately. The measured compiler snapshot is retained independently of documentation changes.
+Both paths address the same memory slot. The main optimized compiler retains the stack optimization while applying MIR rewrites before lowering. The separate scalar-allocation and bounded-inlining experiments are available as research snapshots. Read the [architecture guide](docs/ARCHITECTURE.md) for instruction encoding, register use, memory diagrams, native image layout and ABI assumptions.
 
-- [Source and build provenance](docs/PROVENANCE.md)
-- [Benchmark data and reproducibility](benchmarks/README.md)
-- [Starter prompts for agents and developers](docs/STARTER_PROMPTS.md)
-- [Original upstream README and acknowledgments](UPSTREAM_README.md)
+## Verification and research
 
-## License
+Rattle's upstream proof work targets x86-64/Linux. The Apple Silicon path needs a corresponding ARM64/Darwin theorem binding the final Mach-O bytes to source/MIR semantics. This preview includes an initial exact-byte ARM64 instruction fixture for MOVZ, ADD immediate, and RET, a partial canonical ARM64 MIR target, and positive and negative proof-check observations. No complete theorem has yet been established for the generated Apple Silicon executable.
 
-[Apache License 2.0](LICENSE) for the upstream project and eligible original contributions. See [NOTICE](NOTICE) and the [third-party and source provenance](docs/PROVENANCE.md). Commercial use, research, education and development are all permitted under the applicable terms. Upstream and community authors retain their attribution.
+| Research checkpoint | Content |
+|---|---|
+| [Optimizer checkpoint](https://github.com/Kian-hdr/rattle-macos/tree/research/optimizer) | Published experiment and provisional profiling script |
+| [Scalar allocator](https://github.com/Kian-hdr/rattle-macos/tree/research/scalar) | Separate historical register-allocation snapshot |
+| [Scalar allocation and inlining](https://github.com/Kian-hdr/rattle-macos/tree/research/scalar-inline) | Separate combined experiment |
+| [ARM64 proof snapshot](https://github.com/Kian-hdr/rattle-macos/tree/research/arm64-proof) | Checked ARM64 target milestone and provisional metadata |
+
+The latter three checkpoint refs are immutable public snapshot tags. To continue from one, create a new development branch in your own checkout:
+
+```bash
+git fetch --tags
+git switch -c my-arm64-proof-work refs/tags/research/arm64-proof
+```
+
+The [research roadmap](docs/ROADMAP.md) and [open issues](https://github.com/Kian-hdr/rattle-macos/issues) cover target propagation, Darwin interfaces, instruction semantics, exact machine-code refinement, self-hosting, profiling, optimization and wider device qualification. This preview is especially suited to compiler researchers, formal-methods learners, and developers experimenting with structured data workloads. [Capabilities and use cases](docs/USE_CASES.md).
+
+## Documentation and contribution
+
+| Guide | What it covers |
+|---|---|
+| [Install and build](docs/INSTALL.md) | Binary download, requirements, source build and quick start |
+| [Architecture](docs/ARCHITECTURE.md) | Compiler pipeline, MIR, ARM64, stack frames, registers and Mach-O |
+| [Verification](docs/VERIFICATION.md) | Checked models, proof assumptions and open native refinement |
+| [Benchmarks](benchmarks/README.md) | Reproducible methods, archived raw data, and metrics |
+| [Source provenance](docs/PROVENANCE.md) | Exact compiler commits, upstream ancestry, binary hashes and licenses |
+| [Use cases](docs/USE_CASES.md) | Current research applications and limits |
+| [Contributing](CONTRIBUTING.md) | Isolated changes, tests, disclosure of verification scope |
+| [Starter prompts](docs/STARTER_PROMPTS.md) | Practical ways for developers and agents to explore the port |
+| [AGENTS.md](AGENTS.md) and [llms.txt](llms.txt) | Machine-readable navigation for coding and research agents |
+| [Upstream README](UPSTREAM_README.md) | Original language documentation and acknowledgments |
+
+## License and attribution
+
+[Apache License 2.0](LICENSE) for the upstream project and eligible original contributions. See [NOTICE](NOTICE) and [third-party source provenance](docs/PROVENANCE.md). Commercial use, research, education and development are permitted under the applicable terms. This independent research project preserves the contributions and attribution of Anthropic and the community macOS port. The rattlesnake artwork is original vector branding for this port.
 
 Apple Silicon optimization research and publication by Kian Konrad.
