@@ -33,10 +33,11 @@ pub use fallbacks::take_outgrown;
 use limits::CompilationConfig;
 use link::Rope;
 use mir_library::Bodies;
-use mir_optimizer::Outgrown;
+use mir_optimizer::{Budget, Outgrown};
 use o3_worker::Worker;
 use object::Definition;
 use pool::Pool;
+use profile::Profile;
 pub use quick::hint_of;
 use runtime::RuntimeConfig;
 pub use specializer::DEFAULT_FUEL;
@@ -56,6 +57,36 @@ pub struct Program<'a> {
     pub main: ItemId,
     pub limits: CompilationConfig,
     pub runtime: RuntimeConfig,
+}
+
+/// Experimental native ARM64 MIR rewrite. The current ARM64 backend does not
+/// implement dispatch for exposed optimized copies, so refuse those before
+/// applying the rewrite. Keep atomic operations and declarations intact.
+pub fn rewrite_for_arm64(
+    program: Program<'_>,
+    scope: Scope,
+    profile: &Profile,
+    pool: &Pool,
+) -> Result<(Vec<Unit>, usize, usize), BuildError> {
+    let optimizer = Optimizer {
+        scope,
+        budget: Budget { specializes_pointers: false, ..Budget::large() },
+        removes_atomics: false,
+        rewrites: true,
+        is_for_library: false,
+    };
+    let runs = rewrites::run(
+        program.crates, program.crates, optimizer, program, profile, &Outgrown::none(), pool,
+    );
+    let (mut changed, mut missed) = (0usize, 0usize);
+    for run in &runs {
+        if let Some(copy) = run.exposed().first() {
+            return Err(BuildError::UnusableCopy(copy.id()));
+        }
+        changed = changed.saturating_add(run.changed().len());
+        missed = missed.saturating_add(run.missed().len());
+    }
+    Ok((optimize::apply(program.crates, &runs, program.limits)?, changed, missed))
 }
 
 #[derive(Drop)]

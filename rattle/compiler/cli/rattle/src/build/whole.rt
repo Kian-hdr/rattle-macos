@@ -4,13 +4,14 @@
 //! Builds an executable from all its crates' MIR, as a verdict does, but with no proofs.
 
 use crate::{config, proved};
-use backend::Program;
+use backend::{Program, Scope};
 use base::ItemId;
-use cli::arguments::{Arguments, Target};
+use cli::arguments::{Arguments, Level, Target};
 use cli::{disk, messages, steps};
 use codegen::{Named, Unit};
 use mir_library::Bodies;
 use pool::Pool;
+use profile::Profile;
 
 const FOR_FOREIGN_CODE: &str =
     "note: to call foreign code, link what `object -O3 --whole-program` writes";
@@ -32,26 +33,6 @@ pub fn write_executable(
     }
     steps::check_ids(&crates, arguments.crate_name)?;
 
-    if matches!(arguments.target, Target::Arm64Macos) {
-        if let Some(path) = arguments.arm64_map {
-            let (image, map) = arm64_macos::compile_program_with_map(
-                &crates,
-                arguments.crate_name,
-                arguments.image,
-                arguments.limits,
-            )?;
-            disk::write_executable_bytes(arguments.output, &image)?;
-            return disk::write(path, map.as_bytes());
-        }
-        let image = arm64_macos::compile_program(
-            &crates,
-            arguments.crate_name,
-            arguments.image,
-            arguments.limits,
-        )?;
-        return disk::write_executable_bytes(arguments.output, &image);
-    }
-
     let main = ItemId::root(arguments.crate_name).child("main");
     let program = Program {
         crates: &crates,
@@ -61,6 +42,23 @@ pub fn write_executable(
         limits: arguments.limits,
         runtime: arguments.runtime(),
     };
+
+    if matches!(arguments.target, Target::Arm64Macos) {
+        if matches!(arguments.level(), Level::O3) {
+            let attempt = if foreign.is_empty() && arguments.image.is_none() {
+                optimized_arm64(arguments, program, pool)
+            } else {
+                Err(String::from("ARM64 MIR optimization is not yet qualified for foreign code"))
+            };
+            match attempt {
+                Ok(image) => return write_arm64(arguments, image),
+                Err(error) if arguments.refuses_fallback => return Err(error),
+                Err(error) => disk::note(&format!("ARM64 MIR optimizer fallback: {error}"))?,
+            }
+        }
+        return write_arm64(arguments, compile_arm64(arguments, &crates)?);
+    }
+
     let message = match proved::build(arguments, program, config::of(arguments), pool) {
         Ok(built) => return disk::write_executable(arguments.output, &built.bytes),
         Err(message) => message,
@@ -74,6 +72,54 @@ pub fn write_executable(
         return Err(message);
     }
     Err(format!("{message}\n{FOR_FOREIGN_CODE}"))
+}
+
+#[never_panics]
+#[unconfined]
+fn optimized_arm64(
+    arguments: &Arguments<'_>, program: Program<'_>, pool: &Pool,
+) -> Result<(Vec<u8>, Option<String>), String> {
+    let scope = if arguments.is_whole_program { Scope::WholeProgram } else { Scope::EachCrate };
+    let profile = match arguments.profile {
+        Some(path) => {
+            let text = String::from_utf8(disk::read(path)?).map_err(|_| disk::damaged(path))?;
+            Profile::parse(&text)
+        }
+        None => Profile::none(),
+    };
+    let (units, changed, missed) = proved::worded(
+        arguments, backend::rewrite_for_arm64(program, scope, &profile, pool),
+    )?;
+    let image = compile_arm64(arguments, &units)?;
+    disk::note(&format!("ARM64 MIR optimization: {changed} changed or instance entries, {missed} misses"))?;
+    Ok(image)
+}
+
+#[never_panics]
+fn compile_arm64(
+    arguments: &Arguments<'_>, crates: &[Unit],
+) -> Result<(Vec<u8>, Option<String>), String> {
+    if arguments.arm64_map.is_some() {
+        let (image, map) = arm64_macos::compile_program_with_map(
+            crates, arguments.crate_name, arguments.image, arguments.limits,
+        )?;
+        return Ok((image, Some(map)));
+    }
+    let image = arm64_macos::compile_program(
+        crates, arguments.crate_name, arguments.image, arguments.limits,
+    )?;
+    Ok((image, None))
+}
+
+#[never_panics]
+#[unconfined]
+fn write_arm64(arguments: &Arguments<'_>, image: (Vec<u8>, Option<String>)) -> Result<(), String> {
+    let (bytes, map) = image;
+    disk::write_executable_bytes(arguments.output, &bytes)?;
+    if let (Some(path), Some(text)) = (arguments.arm64_map, map) {
+        disk::write(path, text.as_bytes())?;
+    }
+    Ok(())
 }
 
 #[never_panics]

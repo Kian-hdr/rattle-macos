@@ -68,7 +68,7 @@ def fixture_rows(fixtures, manifest):
     return rows
 
 
-def build(name, source, port, output, rustc):
+def build(name, source, port, output, rustc, options):
     binary = output / name
     env = os.environ.copy()
     if port is None:
@@ -82,7 +82,7 @@ def build(name, source, port, output, rustc):
                "codegen-units=1", "-C", "lto=thin", str(rust_source), "-o", str(binary)]
     else:
         env.update(RATTLE_PORT_ROOT=str(port), RATTLE_BIN=str(port / "build/rattle"))
-        cmd = [str(BUILDER), str(source), str(binary)]
+        cmd = [str(BUILDER), str(source), str(binary), *options]
     started = time.perf_counter()
     proc = subprocess.run(cmd, env=env, text=True, capture_output=True)
     elapsed = time.perf_counter() - started
@@ -142,6 +142,7 @@ def main():
     parser.add_argument("--large-reps", type=int, default=5)
     parser.add_argument("--long-reps", type=int, default=3)
     parser.add_argument("--rustc", default="rustc")
+    parser.add_argument("--build-option", action="append", default=[], metavar="NAME=OPTION")
     parser.add_argument("--usage-guard-project")
     args = parser.parse_args()
     if args.large_reps < 1 or args.long_reps < 1:
@@ -153,6 +154,12 @@ def main():
             parser.error(f"invalid or duplicate program name: {name}")
         programs[name] = Path(path).resolve()
     programs["rust"] = None
+    build_options = {name: [] for name in programs}
+    for value in args.build_option:
+        name, separator, option = value.partition("=")
+        if not separator or name not in programs or name == "rust" or not option.startswith("-"):
+            parser.error(f"invalid Rattle build option: {value}")
+        build_options[name].append(option)
     source = args.source.resolve()
     fixtures = args.fixtures.resolve()
     repo = args.benchmark_repo.resolve()
@@ -166,7 +173,9 @@ def main():
                 "macos": command("sw_vers", "-productVersion"), "cpu": command("sysctl", "-n", "machdep.cpu.brand_string"),
                 "rust": command(args.rustc, "+1.99.1", "--version"), "large_reps": args.large_reps, "long_reps": args.long_reps,
                 "ports": {name: {"revision": command("git", "-C", str(port), "rev-parse", "HEAD"),
-                                 "compiler_sha256": digest(port / "build/rattle")} for name, port in programs.items() if port},
+                                 "compiler_sha256": digest(port / "build/rattle"),
+                                 **({"build_options": build_options[name]} if build_options[name] else {})}
+                          for name, port in programs.items() if port},
                 "fixtures": [{"category": category, "name": kind, "source_sha256": digest(data), "expected_sha256": digest(expected)}
                              for category, kind, data, expected, _ in rows]}
     saved_manifest = read_json(output / "manifest.json", None)
@@ -181,7 +190,7 @@ def main():
                 raise RuntimeError(f"Saved binary hash mismatch: {name}")
             continue
         admission(args.usage_guard_project)
-        builds[name] = build(name, source, port, output, args.rustc)
+        builds[name] = build(name, source, port, output, args.rustc, build_options[name])
         write_json(output / "builds.json", builds)
         print("build", name, builds[name]["seconds"], flush=True)
 
