@@ -185,6 +185,25 @@ impl CodeBuf {
         }
     }
 
+    /// Address two adjacent, eight-byte callee-save slots with a single
+    /// pair instruction. The lower-address register must be first.
+    pub fn frame_pair_offset(&self, off: i64) -> Option<(u32, i64)> {
+        if (off & 7) != 0 || !self.known_frame_access(Width::B64, FP, off)
+            || !self.known_frame_access(Width::B64, FP, off.wrapping_add(8))
+        {
+            return None;
+        }
+        if off >= -512 {
+            return Some((FP, off.wrapping_div(8)));
+        }
+        let displacement = self.frame_bytes.wrapping_sub(0i64.wrapping_sub(off) as u64);
+        if displacement <= 504 && (displacement & 7) == 0 {
+            Some((SP, (displacement >> 3) as i64))
+        } else {
+            None
+        }
+    }
+
     fn cached_frame_register(&self, w: Width, off: i64) -> Option<u32> {
         for (reg, fact) in self.frame_values.iter().enumerate() {
             if let Some(fact) = fact {

@@ -2533,12 +2533,15 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                     let mut ri = 0usize;
                     while ri < self.allocated_count {
                         let depth = self.save_base.wrapping_add((ri as u64).wrapping_mul(8));
-                        self.b.load_at(
-                            Width::B64,
-                            X19.wrapping_add(ri as u32),
-                            FP,
-                            neg_off(depth),
-                        );
+                        let reg = X19.wrapping_add(ri as u32);
+                        if ri.wrapping_add(1) < self.allocated_count {
+                            if let Some((base, offset)) = self.b.frame_pair_offset(neg_off(depth.wrapping_add(8))) {
+                                self.b.emit(ldp_off(reg.wrapping_add(1), reg, base, offset));
+                                ri = ri.wrapping_add(2);
+                                continue;
+                            }
+                        }
+                        self.b.load_at(Width::B64, reg, FP, neg_off(depth));
                         ri = ri.wrapping_add(1);
                     }
                     self.b.emit(mov_sp(SP, FP));
@@ -2693,12 +2696,15 @@ pub fn compile_function(
     let mut ri = 0usize;
     while ri < ctx.allocated_count {
         let depth = ctx.save_base.wrapping_add((ri as u64).wrapping_mul(8));
-        ctx.b.store_at(
-            Width::B64,
-            X19.wrapping_add(ri as u32),
-            FP,
-            neg_off(depth),
-        );
+        let reg = X19.wrapping_add(ri as u32);
+        if ri.wrapping_add(1) < ctx.allocated_count {
+            if let Some((base, offset)) = ctx.b.frame_pair_offset(neg_off(depth.wrapping_add(8))) {
+                ctx.b.emit(stp_off(reg.wrapping_add(1), reg, base, offset));
+                ri = ri.wrapping_add(2);
+                continue;
+            }
+        }
+        ctx.b.store_at(Width::B64, reg, FP, neg_off(depth));
         ri = ri.wrapping_add(1);
     }
     ctx.b.store_at(Width::B64, RES_REG, FP, -8);
