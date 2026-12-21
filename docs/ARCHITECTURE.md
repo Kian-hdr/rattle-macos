@@ -53,7 +53,9 @@ flowchart LR
     end
 ```
 
-Frame-cache forwarding uses an exact-width register fact only when still valid. Registers and facts are invalidated on relevant overwrites, control flow or unknown memory effects. Width-aware zero extension preserves narrow load semantics. The main candidate retains this stack optimizer and applies MIR rewrites upstream, so many unnecessary intermediate operations or standalone calls can be eliminated before the backend assigns homes. It does not incorporate the separate whole-scalar-function allocator as an automatic mixed-function allocator.
+Frame-cache forwarding uses an exact-width register fact only when still valid. Registers and facts are invalidated on relevant overwrites, control flow or unknown memory effects. Width-aware zero extension preserves narrow load semantics. The main candidate retains this stack optimizer and applies MIR rewrites upstream, so many unnecessary intermediate operations or standalone calls can be eliminated before the backend assigns homes.
+
+The ARM64 emitter also keeps eligible word locals in callee-saved registers X19–X25 for mixed functions. [The allocator](../rattle/compiler/backend/arm64/src/scalar_alloc.rt) scores Copy uses, weights loops, and leaves the coroutine resume tag in memory. Address-taken values in this backend are already pointer locals, so a word home can stay in a register across calls. Each allocated local still has a stack home, and stores write through to that home so a missed reader remains correct. Save slots sit below the measured frame, including the aligned temporary slots used for non-word constant arguments. Direct calls and jumps use `BL` and `B` when the target is a known item; indirect calls still load X16 and use `BLR`. Immediate selection prefers `ADD`/`SUB` immediate forms, AArch64 logical immediates, and the shorter of `MOVZ`/`MOVK` and `MOVN`/`MOVK`. These paths are part of the experimental unproved backend.
 
 ```mermaid
 flowchart LR
@@ -66,7 +68,7 @@ flowchart LR
     end
 ```
 
-This is an explanatory memory diagram for the `known_frame_access`, `frame_scaled_offset`, `cached_frame_register`, load and store paths. It is not a measured register-pressure trace or an assertion that all stores vanish. The historical alternative [scalar and inlining snapshot](https://github.com/Kian-hdr/rattle-macos/tree/research/scalar-inline) contains a separate conservative allocator, its model and tests.
+This is an explanatory memory diagram for the `known_frame_access`, `frame_scaled_offset`, `cached_frame_register`, load and store paths. It is not a measured register-pressure trace or an assertion that all stores vanish. The historical alternative [scalar and inlining snapshot](https://github.com/Kian-hdr/rattle-macos/tree/research/scalar-inline) remains a separate whole-function and leaf-inlining experiment; the mixed-function allocator above does not merge that inlining variant.
 
 ## Native image and runtime
 

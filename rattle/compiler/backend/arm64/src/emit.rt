@@ -8,6 +8,7 @@ use crate::buf::*;
 use crate::data::Interner;
 use crate::ops::*;
 use crate::runtime::{is_word_type, rt_key};
+use crate::scalar_alloc;
 use base::ItemId;
 use foreign::Crossing;
 use layout::{Concrete, Environment, Types, View};
@@ -27,6 +28,8 @@ struct Home {
     align: u64,
     ty: Concrete,
     is_word: bool,
+    /// Callee-saved register for an eligible word local, if allocated.
+    register: Option<u32>,
 }
 
 fn neg_off(d: u64) -> i64 {
@@ -79,21 +82,24 @@ fn measure_body(
                         *max_call_extra = extra;
                     }
                 }
-                // Reserve room for any non-word constant arguments passed by address
-                let mut const_room: u64 = 0;
+                // Match emit's temporary slots for non-word constant arguments.
+                // Each slot is aligned on its own, so the deepest address can sit
+                // below `cur_depth + sum(aligned sizes)` when `cur_depth` is not
+                // already 16-byte aligned. Save slots are placed immediately after
+                // this measured depth, so an underestimate overlaps them.
+                let mut tmp_depth = cur_depth;
                 for arg in args.clone() {
                     if let Operand::Constant(ty, _) | Operand::WideConstant(ty, _) = arg {
                         if let Ok(c) = env.resolve(ty) {
                             if !is_word_type(types, c) {
                                 let sz = types.layout(c).map(|l| l.size()).unwrap_or(16);
-                                const_room = const_room.wrapping_add(align_up(sz.max(8), 16));
+                                tmp_depth = align_up(tmp_depth.wrapping_add(sz.max(8)), 16);
                             }
                         }
                     }
                 }
-                let need = cur_depth.wrapping_add(const_room);
-                if need > *max_depth {
-                    *max_depth = need;
+                if tmp_depth > *max_depth {
+                    *max_depth = tmp_depth;
                 }
             }
             Statement::Cond(_, t, f) => {
@@ -130,6 +136,8 @@ struct FnCtx<'a, 'b> {
     resume_labels: Vec<usize>,
     /// Scratch slot below FP for temporary evaluations (16 bytes at `[FP - scratch_depth]`).
     scratch_depth: u64,
+    allocated_count: usize,
+    save_base: u64,
 }
 
 impl<'a, 'b> FnCtx<'a, 'b> {
@@ -171,6 +179,7 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                 align: 8,
                 ty: Concrete::scalar(Ty::Usize),
                 is_word: true,
+                register: None,
             })
     }
 
@@ -199,7 +208,12 @@ impl<'a, 'b> FnCtx<'a, 'b> {
         match op {
             Operand::Copy(l) => {
                 let h = self.home(l);
-                if h.size == 0 {
+                if let Some(reg) = h.register {
+                    let w = Width::from_bytes(h.size.max(1));
+                    if w != Width::B64 || rd != reg {
+                        self.b.emit(uxt(w, rd, reg));
+                    }
+                } else if h.size == 0 {
                     self.b.emit(movz(rd, 0, 0));
                 } else {
                     let w = Width::from_bytes(h.size);
@@ -238,9 +252,37 @@ impl<'a, 'b> FnCtx<'a, 'b> {
     /// Store a scalar word from `rs` into local `to`.
     fn store_word(&mut self, to: Local, rs: u32) {
         let h = self.home(to);
+        if let Some(reg) = h.register {
+            let w = Width::from_bytes(h.size.max(1));
+            if w != Width::B64 || reg != rs {
+                self.b.emit(uxt(w, reg, rs));
+            }
+        }
         if h.size > 0 {
             let w = Width::from_bytes(h.size);
             self.b.store_at(w, rs, FP, neg_off(h.depth));
+        }
+    }
+
+    /// Reload an allocated local from its stack home after a direct home write.
+    fn fill_allocated(&mut self, to: Local) {
+        let h = self.home(to);
+        if let Some(reg) = h.register {
+            if h.size > 0 {
+                let w = Width::from_bytes(h.size);
+                self.b.load_at(w, reg, FP, neg_off(h.depth));
+            }
+        }
+    }
+
+    /// Write an allocated local back to its stack home before a home-address read.
+    fn spill_allocated(&mut self, local: Local) {
+        let h = self.home(local);
+        if let Some(reg) = h.register {
+            if h.size > 0 {
+                let w = Width::from_bytes(h.size);
+                self.b.store_at(w, reg, FP, neg_off(h.depth));
+            }
         }
     }
 
@@ -267,8 +309,13 @@ impl<'a, 'b> FnCtx<'a, 'b> {
         match op {
             Operand::Copy(l) => {
                 let h = self.home(l);
-                self.b
-                    .copy_fixed(dst_reg, dst_off, FP, neg_off(h.depth), sz);
+                if h.register.is_some() && sz <= 8 {
+                    self.load_word(op, X9);
+                    self.b.store_at(Width::from_bytes(sz), X9, dst_reg, dst_off);
+                } else {
+                    self.b
+                        .copy_fixed(dst_reg, dst_off, FP, neg_off(h.depth), sz);
+                }
             }
             Operand::Constant(_, bits) => {
                 if sz <= 8 {
@@ -450,7 +497,7 @@ impl<'a, 'b> FnCtx<'a, 'b> {
 
     /// Resolve a `FunctionRef` into either a direct `ItemKey` or code address loaded into `X16`.
     #[partial]
-    fn resolve_callee_into_x16(&mut self, fref: &FunctionRef<'_>) -> Result<(), String> {
+    fn resolve_callee_into_x16(&mut self, fref: &FunctionRef<'_>) -> Result<Option<ItemKey>, String> {
         match fref {
             FunctionRef::Function(id, gargs) => {
                 // Check if this is an extern foreign adapter call (`foreign_id(...)`)!
@@ -461,8 +508,7 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                         id: fid,
                         extra: 0,
                     };
-                    self.b.load_item_addr(X16, key, 0);
-                    return Ok(());
+                    return Ok(Some(key));
                 }
                 let mut concrete_args = Vec::new();
                 for ga in gargs.clone() {
@@ -485,8 +531,7 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                     id: cid,
                     extra: 0,
                 };
-                self.b.load_item_addr(X16, key, 0);
-                Ok(())
+                Ok(Some(key))
             }
             FunctionRef::Method(witness_arg, trait_id, method_idx, extra_args) => {
                 match *witness_arg {
@@ -514,8 +559,7 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                             id: cid,
                             extra: 0,
                         };
-                        self.b.load_item_addr(X16, key, 0);
-                        Ok(())
+                        Ok(Some(key))
                     }
                     GenericArg::FromTable(tab_op) => {
                         // Load descriptor ptr from `[table + 16 * method_idx]`, then code ptr from `[desc - 8]`!
@@ -523,7 +567,7 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                         let off = (*method_idx as i64).wrapping_mul(16);
                         self.b.load_at(Width::B64, X16, X16, off);
                         self.b.emit(ldur(Width::B64, X16, X16, -8));
-                        Ok(())
+                        Ok(None)
                     }
                     GenericArg::TablePart(tab_op, part_idx) => {
                         self.load_word(tab_op, X16);
@@ -532,7 +576,7 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                         let moff = (*method_idx as i64).wrapping_mul(16);
                         self.b.load_at(Width::B64, X16, X16, moff);
                         self.b.emit(ldur(Width::B64, X16, X16, -8));
-                        Ok(())
+                        Ok(None)
                     }
                 }
             }
@@ -540,11 +584,11 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                 // Function pointer points to `descriptor + 8`; code pointer is at `[desc - 8]`!
                 self.load_word(*op, X16);
                 self.b.emit(ldur(Width::B64, X16, X16, -8));
-                Ok(())
+                Ok(None)
             }
             FunctionRef::IndirectC(op) => {
                 self.load_word(*op, X16);
-                Ok(())
+                Ok(None)
             }
         }
     }
@@ -666,6 +710,7 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                 if h.size > 0 {
                     self.b.load_item_addr(X11, key, 0);
                     self.b.copy_fixed(FP, neg_off(h.depth), X11, 0, h.size);
+                    self.fill_allocated(to);
                 }
                 Ok(())
             }
@@ -699,12 +744,155 @@ impl<'a, 'b> FnCtx<'a, 'b> {
         }
     }
 
+    /// Select ADD/SUB/AND/ORR/EOR/CMP immediate forms when one operand is a constant.
+    #[partial]
+    fn try_binary_imm(
+        &mut self,
+        to: Local,
+        op: BinaryOp,
+        ty: Ty,
+        a: Operand,
+        b_op: Operand,
+    ) -> Result<bool, String> {
+        let ity = match ty {
+            Ty::Bool => IntTy::U8,
+            Ty::Usize | Ty::RawPointer | Ty::NonNull => IntTy::U64,
+            Ty::Isize => IntTy::I64,
+            Ty::Int(i) if !matches!(i, IntTy::U128 | IntTy::I128) => i,
+            _ => return Ok(false),
+        };
+        let (lhs, rhs_imm) = match (a, b_op) {
+            (other, Operand::Constant(_, bits)) => (other, bits),
+            (Operand::Constant(_, bits), other)
+                if matches!(
+                    op,
+                    BinaryOp::Add(_)
+                        | BinaryOp::Mul(_)
+                        | BinaryOp::BitAnd
+                        | BinaryOp::BitOr
+                        | BinaryOp::BitXor
+                        | BinaryOp::Eq
+                        | BinaryOp::Ne
+                ) =>
+            {
+                (other, bits)
+            }
+            _ => return Ok(false),
+        };
+        match op {
+            BinaryOp::Add(mir::Mode::Wrapping) | BinaryOp::Add(mir::Mode::Strict) => {
+                if rhs_imm < 4096 {
+                    self.load_word(lhs, X0);
+                    self.b.emit(add_imm(X0, X0, rhs_imm as u32));
+                    mask_int(&mut self.b, X0, X0, ity);
+                    self.store_word(to, X0);
+                    return Ok(true);
+                }
+                if (rhs_imm & 0xFFF) == 0 && (rhs_imm >> 12) < 4096 {
+                    self.load_word(lhs, X0);
+                    self.b.emit(add_imm12(X0, X0, (rhs_imm >> 12) as u32));
+                    mask_int(&mut self.b, X0, X0, ity);
+                    self.store_word(to, X0);
+                    return Ok(true);
+                }
+                Ok(false)
+            }
+            BinaryOp::Sub(mir::Mode::Wrapping) | BinaryOp::Sub(mir::Mode::Strict) => {
+                if rhs_imm < 4096 {
+                    self.load_word(lhs, X0);
+                    self.b.emit(sub_imm(X0, X0, rhs_imm as u32));
+                    mask_int(&mut self.b, X0, X0, ity);
+                    self.store_word(to, X0);
+                    return Ok(true);
+                }
+                if (rhs_imm & 0xFFF) == 0 && (rhs_imm >> 12) < 4096 {
+                    self.load_word(lhs, X0);
+                    self.b.emit(sub_imm12(X0, X0, (rhs_imm >> 12) as u32));
+                    mask_int(&mut self.b, X0, X0, ity);
+                    self.store_word(to, X0);
+                    return Ok(true);
+                }
+                Ok(false)
+            }
+            BinaryOp::BitAnd | BinaryOp::BitOr | BinaryOp::BitXor => {
+                let Some((n, immr, imms)) = encode_logical_imm(rhs_imm) else {
+                    return Ok(false);
+                };
+                self.load_word(lhs, X0);
+                let insn = match op {
+                    BinaryOp::BitAnd => and_imm(X0, X0, n, immr, imms),
+                    BinaryOp::BitOr => orr_imm(X0, X0, n, immr, imms),
+                    _ => eor_imm(X0, X0, n, immr, imms),
+                };
+                self.b.emit(insn);
+                mask_int(&mut self.b, X0, X0, ity);
+                self.store_word(to, X0);
+                Ok(true)
+            }
+            BinaryOp::Eq | BinaryOp::Ne | BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge => {
+                if rhs_imm >= 4096 {
+                    return Ok(false);
+                }
+                self.load_word(lhs, X0);
+                if matches!(op, BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge) {
+                    extend_int(&mut self.b, X0, X0, ity);
+                } else {
+                    mask_int(&mut self.b, X0, X0, ity);
+                }
+                self.b.emit(cmp_imm(X0, rhs_imm as u32));
+                let signed = is_int_signed(ity);
+                let cond = match op {
+                    BinaryOp::Eq => Cond::Eq,
+                    BinaryOp::Ne => Cond::Ne,
+                    BinaryOp::Lt => {
+                        if signed {
+                            Cond::Lt
+                        } else {
+                            Cond::Lo
+                        }
+                    }
+                    BinaryOp::Le => {
+                        if signed {
+                            Cond::Le
+                        } else {
+                            Cond::Ls
+                        }
+                    }
+                    BinaryOp::Gt => {
+                        if signed {
+                            Cond::Gt
+                        } else {
+                            Cond::Hi
+                        }
+                    }
+                    _ => {
+                        if signed {
+                            Cond::Ge
+                        } else {
+                            Cond::Hs
+                        }
+                    }
+                };
+                self.b.emit(cset(X0, cond));
+                self.store_word(to, X0);
+                Ok(true)
+            }
+            _ => Ok(false),
+        }
+    }
+
     #[partial]
     fn emit_assign(&mut self, to: Local, rvalue: &Rvalue<'_>) -> Result<(), String> {
         let h = self.home(to);
         match rvalue {
             Rvalue::Operand(op) => {
-                self.write_operand_to(*op, FP, neg_off(h.depth))?;
+                if h.is_word && h.size > 0 && h.size <= 8 {
+                    self.load_word(*op, X0);
+                    self.store_word(to, X0);
+                } else {
+                    self.write_operand_to(*op, FP, neg_off(h.depth))?;
+                    self.fill_allocated(to);
+                }
             }
             Rvalue::Unary(op, ty, a) => {
                 let c = self.resolve_ty(*ty)?;
@@ -738,6 +926,9 @@ impl<'a, 'b> FnCtx<'a, 'b> {
             Rvalue::Binary(op, ty, a, b_op) => {
                 let c = self.resolve_ty(*ty)?;
                 let st = self.scalar_ty_of(c);
+                if self.try_binary_imm(to, *op, st, *a, *b_op)? {
+                    return Ok(());
+                }
                 match st {
                     Ty::Int(IntTy::U128) => {
                         self.load_128(*a, X0, X1);
@@ -957,7 +1148,13 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                 }
             }
             Rvalue::BitCast(_, _, a) => {
-                self.write_operand_to(*a, FP, neg_off(h.depth))?;
+                if h.is_word && h.size > 0 && h.size <= 8 {
+                    self.load_word(*a, X0);
+                    self.store_word(to, X0);
+                } else {
+                    self.write_operand_to(*a, FP, neg_off(h.depth))?;
+                    self.fill_allocated(to);
+                }
             }
             Rvalue::ChooseBits(fmt, a) => {
                 self.load_word(*a, X0);
@@ -975,6 +1172,7 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                         self.write_operand_to(fop, FP, neg_off(h.depth))?;
                         break;
                     }
+                    self.fill_allocated(to);
                     return Ok(());
                 }
                 let (tag_off, tag_sz, tag_val, field_offs): (u64, u64, Option<u64>, Vec<u64>) = {
@@ -1015,6 +1213,7 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                         );
                     }
                 }
+                self.fill_allocated(to);
             }
             Rvalue::Extract(src_op, variant, field_idx) => {
                 let src_ty = self.operand_ty(*src_op)?;
@@ -1029,6 +1228,7 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                     .unwrap_or(0);
                 if h.size > 0 {
                     if let Operand::Copy(src_l) = *src_op {
+                        self.spill_allocated(src_l);
                         let sh = self.home(src_l);
                         self.b.copy_fixed(
                             FP,
@@ -1037,12 +1237,14 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                             neg_off(sh.depth).wrapping_add((foff as i64)),
                             h.size,
                         );
+                        self.fill_allocated(to);
                     }
                 }
             }
             Rvalue::VariantOf(src_op) => {
                 let src_ty = self.operand_ty(*src_op)?;
                 if let Operand::Copy(src_l) = *src_op {
+                    self.spill_allocated(src_l);
                     let sh = self.home(src_l);
                     self.emit_read_variant(src_ty, FP, neg_off(sh.depth))?;
                     self.store_word(to, X0);
@@ -1053,8 +1255,12 @@ impl<'a, 'b> FnCtx<'a, 'b> {
             }
             Rvalue::Load(place) => {
                 let _pty = self.eval_place(place, X10)?;
-                if h.size > 0 {
+                if h.is_word && h.size > 0 && h.size <= 8 {
+                    self.b.load_at(Width::from_bytes(h.size), X0, X10, 0);
+                    self.store_word(to, X0);
+                } else if h.size > 0 {
                     self.b.copy_fixed(FP, neg_off(h.depth), X10, 0, h.size);
+                    self.fill_allocated(to);
                 }
             }
             Rvalue::AddressOf(place) => {
@@ -1449,11 +1655,22 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                     let l_end = self.b.new_label();
                     self.load_word(cond, X0);
                     self.b.cbz(X0, l_else);
-                    self.write_operand_to(t_op, FP, neg_off(h.depth))?;
+                    if h.is_word && h.size > 0 && h.size <= 8 {
+                        self.load_word(t_op, X1);
+                        self.store_word(to, X1);
+                    } else {
+                        self.write_operand_to(t_op, FP, neg_off(h.depth))?;
+                    }
                     self.b.b(l_end);
                     self.b.bind(l_else);
-                    self.write_operand_to(f_op, FP, neg_off(h.depth))?;
+                    if h.is_word && h.size > 0 && h.size <= 8 {
+                        self.load_word(f_op, X1);
+                        self.store_word(to, X1);
+                    } else {
+                        self.write_operand_to(f_op, FP, neg_off(h.depth))?;
+                    }
                     self.b.bind(l_end);
+                    self.fill_allocated(to);
                 }
             }
             Intrinsic::Repeat(_) => {
@@ -1487,7 +1704,13 @@ impl<'a, 'b> FnCtx<'a, 'b> {
             }
             Intrinsic::BlackBox(_) | Intrinsic::Transmute(..) => {
                 if let Some(&a) = ops.get(0) {
-                    self.write_operand_to(a, FP, neg_off(h.depth))?;
+                    if h.is_word && h.size > 0 && h.size <= 8 {
+                        self.load_word(a, X0);
+                        self.store_word(to, X0);
+                    } else {
+                        self.write_operand_to(a, FP, neg_off(h.depth))?;
+                        self.fill_allocated(to);
+                    }
                 }
             }
             Intrinsic::Addr | Intrinsic::ExposeProvenance | Intrinsic::WithExposedProvenance => {
@@ -1801,6 +2024,7 @@ impl<'a, 'b> FnCtx<'a, 'b> {
         match vop {
             VectorOp::FromArray(a) | VectorOp::ToArray(a) | VectorOp::Reinterpret(a) => {
                 self.write_operand_to(*a, FP, neg_off(h.depth))?;
+                self.fill_allocated(to);
             }
             VectorOp::GetLane(vec_op, idx_op) => {
                 if let Operand::Copy(vl) = *vec_op {
@@ -1811,6 +2035,7 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                     self.b.sub_const(X10, FP, vh.depth);
                     self.b.emit(add_reg(X10, X10, X11));
                     self.b.copy_fixed(FP, neg_off(h.depth), X10, 0, h.size);
+                    self.fill_allocated(to);
                 }
             }
             VectorOp::SetLane(vec_op, idx_op, val_op) => {
@@ -1824,6 +2049,7 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                     self.b.emit(add_reg(X10, X10, X11));
                     self.write_operand_to(*val_op, X10, 0)?;
                 }
+                self.fill_allocated(to);
             }
             VectorOp::ToBitmask(mask_op) => {
                 let mty = self.operand_ty(*mask_op)?;
@@ -1974,6 +2200,7 @@ impl<'a, 'b> FnCtx<'a, 'b> {
     fn load_lane(&mut self, op: Operand, lane: u64, dst: u32) -> Result<(), String> {
         let ty = self.operand_ty(op)?;
         if let (Operand::Copy(l), View::Simd(lane_ty, _)) = (op, self.types.view(ty)) {
+            self.spill_allocated(l);
             let lh = self.home(l);
             let lsz = self.types.layout(lane_ty).map(|l| l.size()).unwrap_or(1);
             let lw = Width::from_bytes(lsz);
@@ -2104,8 +2331,8 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                         ai = ai.wrapping_add(1);
                     }
 
-                    // Resolve target code address into X16 FIRST (clobbers X0..X15 only before loading args)
-                    self.resolve_callee_into_x16(&fref)?;
+                    // Direct callees become BL after arguments are in place. Indirect callees load X16 first.
+                    let direct_callee = self.resolve_callee_into_x16(&fref)?;
 
                     // Load stack args (index >= 6) into [SP + 8*(i - 6)]
                     ai = 6;
@@ -2117,6 +2344,7 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                         } else if let Some(Some(cd)) = const_depths.get(ai).copied() {
                             self.b.sub_const(X9, FP, cd);
                         } else if let Operand::Copy(l) = op {
+                            self.spill_allocated(l);
                             self.b.sub_const(X9, FP, self.home(l).depth);
                         }
                         self.b
@@ -2136,6 +2364,7 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                         } else if let Some(Some(cd)) = const_depths.get(ai).copied() {
                             self.b.sub_const(reg, FP, cd);
                         } else if let Operand::Copy(l) = op {
+                            self.spill_allocated(l);
                             self.b.sub_const(reg, FP, self.home(l).depth);
                         }
                         ai = ai.wrapping_add(1);
@@ -2144,9 +2373,15 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                     // Hidden indirect-return pointer in X8 (RES_REG)
                     let rh = self.home(to);
                     self.b.sub_const(RES_REG, FP, rh.depth);
-                    self.b.emit(blr(X16));
+                    if let Some(key) = direct_callee {
+                        self.b.call_item(key);
+                    } else {
+                        self.b.emit(blr(X16));
+                    }
                     if rh.is_word && rh.size > 0 {
                         self.store_word(to, X0);
+                    } else {
+                        self.fill_allocated(to);
                     }
                 }
                 Statement::ReadConstant(to, warg, _, idx) => {
@@ -2276,6 +2511,17 @@ impl<'a, 'b> FnCtx<'a, 'b> {
                         self.b.load_at(Width::B64, X14, FP, -8);
                         self.write_operand_to(op, X14, 0)?;
                     }
+                    let mut ri = 0usize;
+                    while ri < self.allocated_count {
+                        let depth = self.save_base.wrapping_add((ri as u64).wrapping_mul(8));
+                        self.b.load_at(
+                            Width::B64,
+                            X19.wrapping_add(ri as u32),
+                            FP,
+                            neg_off(depth),
+                        );
+                        ri = ri.wrapping_add(1);
+                    }
                     self.b.emit(mov_sp(SP, FP));
                     self.b.emit(ldp_post(FP, LR, SP, 2));
                     self.b.emit(RET);
@@ -2342,6 +2588,7 @@ pub fn compile_function(
             align: al,
             ty: c,
             is_word: is_word_type(types, c),
+            register: None,
         });
     }
     for vty in func.variables.clone() {
@@ -2360,7 +2607,21 @@ pub fn compile_function(
             align: al,
             ty: c,
             is_word: is_word_type(types, c),
+            register: None,
         });
+    }
+
+    let mut word_locals: Vec<bool> = Vec::with_capacity(homes.len());
+    for h in homes.iter() {
+        word_locals.push(h.is_word && h.size > 0 && h.size <= 8);
+    }
+    let allocation = scalar_alloc::plan(func, &word_locals);
+    let mut hi: usize = 0;
+    while hi < homes.len() {
+        if let Some(home) = homes.get_mut(hi) {
+            home.register = allocation.get(hi);
+        }
+        hi = hi.wrapping_add(1);
     }
 
     // Reserve 16-byte scratch slot right after homes
@@ -2369,6 +2630,10 @@ pub fn compile_function(
     let mut max_depth = cursor;
     let mut max_call_extra: u64 = 0;
     measure_body(types, &env, &func.body, cursor, &mut max_depth, &mut max_call_extra);
+    let save_base = align_up(max_depth.wrapping_add(8), 8);
+    if allocation.used > 0 {
+        max_depth = save_base.wrapping_add((allocation.used.wrapping_sub(1) as u64).wrapping_mul(8));
+    }
 
     let frame_total = align_up(
         max_depth
@@ -2390,6 +2655,8 @@ pub fn compile_function(
         exits: Vec::new(),
         resume_labels: Vec::new(),
         scratch_depth,
+        allocated_count: allocation.used,
+        save_base,
     };
 
     // ---- Prologue: stack limit check + frame setup + save RES_REG & X0..X5 + copy params to homes
@@ -2404,6 +2671,17 @@ pub fn compile_function(
     ctx.b.emit(mov_sp(FP, SP));
     ctx.b.sub_const(SP, SP, frame_total);
     ctx.b.begin_frame(frame_total);
+    let mut ri = 0usize;
+    while ri < ctx.allocated_count {
+        let depth = ctx.save_base.wrapping_add((ri as u64).wrapping_mul(8));
+        ctx.b.store_at(
+            Width::B64,
+            X19.wrapping_add(ri as u32),
+            FP,
+            neg_off(depth),
+        );
+        ri = ri.wrapping_add(1);
+    }
     ctx.b.store_at(Width::B64, RES_REG, FP, -8);
 
     let reg_params = param_count.min(6);
@@ -2429,7 +2707,7 @@ pub fn compile_function(
         if h.size > 0 {
             if h.is_word {
                 ctx.b.load_at(Width::B64, X9, FP, in_off);
-                ctx.b.store_at(Width::from_bytes(h.size), X9, FP, neg_off(h.depth));
+                ctx.store_word(pi as Local, X9);
             } else {
                 ctx.b.load_at(Width::B64, X11, FP, in_off);
                 ctx.b.copy_fixed(FP, neg_off(h.depth), X11, 0, h.size);
@@ -2451,7 +2729,7 @@ pub fn compile_function(
         if lh.size > 0 {
             let lw = Width::from_bytes(lh.size);
             ctx.b.load_at(lw, X0, X10, 0);
-            ctx.b.store_at(lw, X0, FP, neg_off(lh.depth));
+            ctx.store_word(*tag_local, X0);
         } else {
             ctx.b.emit(movz(X0, 0, 0));
         }

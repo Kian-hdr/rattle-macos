@@ -19,9 +19,10 @@ mod emit;
 mod macho;
 mod ops;
 mod runtime;
+mod scalar_alloc;
 mod sha256;
 
-use crate::arm64::{movk, movz};
+use crate::arm64::{b_rel, bl_rel, movk, movz};
 use crate::buf::*;
 use crate::darwin::{DylibImport, LIBSYSTEM_IMPORTS};
 use crate::data::{EncodedData, Interner};
@@ -483,7 +484,10 @@ fn compile_program_inner(
     let mut text_bytes: Vec<u8> = Vec::with_capacity(text_size as usize);
     i = 0;
     while i < code_items.len() {
-        if let Some((_, buf)) = code_items.get_mut(i) {
+        if let Some((item_key, buf)) = code_items.get_mut(i) {
+            let Some(&item_off) = offsets.get(item_key) else {
+                return Err(String::from("arm64: missing code offset while patching fixups"));
+            };
             let mut fi: usize = 0;
             while fi < buf.fixups.len() {
                 if let Some(fix) = buf.fixups.get(fi).copied() {
@@ -504,6 +508,20 @@ fn compile_program_inner(
                             }
                             if let Some(w1) = buf.words.get_mut(fix.word_idx.wrapping_add(1)) {
                                 *w1 = movk(rd, ((val >> 16) & 0xFFFF) as u32, 1);
+                            }
+                        }
+                        FixupKind::RelBranch { link } => {
+                            let pc = item_off.wrapping_add((fix.word_idx as u64).wrapping_mul(4));
+                            let delta = (target_off as i64).wrapping_sub(pc as i64);
+                            if delta.checked_rem(4).unwrap_or(1) != 0 {
+                                return Err(String::from("arm64: unaligned direct branch target"));
+                            }
+                            let words = delta.wrapping_div(4);
+                            if words < -33_554_432 || words > 33_554_431 {
+                                return Err(String::from("arm64: direct branch target is out of range"));
+                            }
+                            if let Some(slot) = buf.words.get_mut(fix.word_idx) {
+                                *slot = if link { bl_rel(words) } else { b_rel(words) };
                             }
                         }
                     }

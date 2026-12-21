@@ -1,0 +1,195 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! Mixed-function register allocation for word-sized MIR locals.
+//!
+//! A local may live in a callee-saved register when its home is a single
+//! machine word. Aggregate homes stay in memory. Address-taken values are
+//! already pointer locals in this backend, so word homes can remain in
+//! registers across direct and indirect calls. Loop-weighted use counts pick
+//! the hottest locals; the rest stay in their stack homes.
+
+use crate::arm64::X19;
+use mir::{Body, Entry, Function, Local, Operand, Place, Projection, Rvalue, Statement};
+
+const REGISTER_COUNT: usize = 7; // X19..X25. X18 is reserved on Darwin.
+const MIN_SCORE: u64 = 3;
+
+#[derive(Drop)]
+pub struct Plan {
+    registers: Vec<Option<u32>>,
+    pub used: usize,
+}
+
+impl Plan {
+    pub fn get(&self, local: usize) -> Option<u32> {
+        self.registers.get(local).copied().flatten()
+    }
+}
+
+fn bump(scores: &mut [u64], local: Local, weight: u64) {
+    if let Some(score) = scores.get_mut(local as usize) {
+        *score = score.saturating_add(weight);
+    }
+}
+
+fn score_operand(scores: &mut [u64], operand: Operand, weight: u64) {
+    if let Operand::Copy(local) = operand {
+        bump(scores, local, weight);
+    }
+}
+
+fn score_place(scores: &mut [u64], place: &Place<'_>, weight: u64) {
+    score_operand(scores, place.pointer, weight);
+    for proj in place.projections.clone() {
+        match proj {
+            Projection::Element(idx) | Projection::Further(idx) => {
+                score_operand(scores, idx, weight);
+            }
+            Projection::Field(_, _) | Projection::Unaligned => {}
+        }
+    }
+}
+
+#[partial]
+fn score_body(scores: &mut [u64], body: &Body<'_>, weight: u64) {
+    for statement in body.clone() {
+        match statement {
+            Statement::Assign(to, value) => {
+                bump(scores, to, weight);
+                match value {
+                    Rvalue::Operand(a)
+                    | Rvalue::Unary(_, _, a)
+                    | Rvalue::Cast(_, _, a)
+                    | Rvalue::TruncatingCast(_, _, a)
+                    | Rvalue::SaturatingCast(_, _, a)
+                    | Rvalue::BitCast(_, _, a)
+                    | Rvalue::RoundingCast(_, _, _, a)
+                    | Rvalue::ChooseBits(_, a)
+                    | Rvalue::Extract(a, _, _)
+                    | Rvalue::VariantOf(a) => score_operand(scores, a, weight),
+                    Rvalue::Binary(_, _, a, b) => {
+                        score_operand(scores, a, weight);
+                        score_operand(scores, b, weight);
+                    }
+                    Rvalue::MulAdd(_, _, a, b, c) => {
+                        score_operand(scores, a, weight);
+                        score_operand(scores, b, weight);
+                        score_operand(scores, c, weight);
+                    }
+                    Rvalue::Construct(_, _, fields) => {
+                        for field in fields.clone() {
+                            score_operand(scores, field, weight);
+                        }
+                    }
+                    Rvalue::Load(place) | Rvalue::AddressOf(place) | Rvalue::VariantAt(place) => {
+                        score_place(scores, &place, weight);
+                    }
+                    Rvalue::FunctionPointer(_)
+                    | Rvalue::CFunctionPointer(_)
+                    | Rvalue::TablePointer(_)
+                    | Rvalue::StaticPointer(_)
+                    | Rvalue::ThreadLocalPointer(_)
+                    | Rvalue::SizeOf(_)
+                    | Rvalue::AlignOf(_)
+                    | Rvalue::SizeFrom(_)
+                    | Rvalue::AlignFrom(_)
+                    | Rvalue::ConstValue(_)
+                    | Rvalue::IsSame(_, _) => {}
+                    Rvalue::Intrinsic(_, args) => {
+                        for arg in args.clone() {
+                            score_operand(scores, arg, weight);
+                        }
+                    }
+                }
+            }
+            Statement::Store(place, value) => {
+                score_place(scores, &place, weight);
+                score_operand(scores, value, weight);
+            }
+            Statement::Vector(to, _) => bump(scores, to, weight),
+            Statement::Bulk(to, _, args) => {
+                bump(scores, to, weight);
+                for arg in args.clone() {
+                    score_operand(scores, arg, weight);
+                }
+            }
+            Statement::Call(to, _, args) => {
+                bump(scores, to, weight);
+                for arg in args.clone() {
+                    score_operand(scores, arg, weight);
+                }
+            }
+            Statement::ReadConstant(to, _, _, _) => bump(scores, to, weight),
+            Statement::WithStorage(to, _, inner) => {
+                bump(scores, to, weight);
+                score_body(scores, &inner, weight);
+            }
+            Statement::WithWitness(op, _, _, _, inner) => {
+                score_operand(scores, op, weight);
+                score_body(scores, &inner, weight);
+            }
+            Statement::Cond(test, t, f) => {
+                score_operand(scores, test, weight);
+                score_body(scores, &t, weight);
+                score_body(scores, &f, weight);
+            }
+            Statement::Switch(test, arms, otherwise) => {
+                score_operand(scores, test, weight);
+                for arm in arms.clone() {
+                    score_body(scores, &arm.body, weight);
+                }
+                score_body(scores, &otherwise, weight);
+            }
+            Statement::Block(inner) => score_body(scores, &inner, weight),
+            Statement::Loop(inner) => {
+                score_body(scores, &inner, weight.saturating_mul(8).min(64));
+            }
+            Statement::Return(value) => score_operand(scores, value, weight),
+            Statement::Exit(_) | Statement::Label(_) | Statement::Abort(_) | Statement::Unreachable => {}
+        }
+    }
+}
+
+/// `word[i]` is true when local `i` has a 1..=8 byte home.
+#[partial]
+pub fn plan(func: &Function<'_>, word: &[bool]) -> Plan {
+    let mut registers = vec![None; word.len()];
+    let mut scores = vec![0u64; word.len()];
+    if !matches!(&func.entry, Entry::Start | Entry::Resume(..)) {
+        return Plan { registers, used: 0 };
+    }
+    if let Entry::Resume(_, tag, _) = &func.entry {
+        if let Some(slot) = scores.get_mut(*tag as usize) {
+            *slot = 0;
+        }
+    }
+    score_body(&mut scores, &func.body, 1);
+    if let Entry::Resume(_, tag, _) = &func.entry {
+        if let Some(slot) = scores.get_mut(*tag as usize) {
+            *slot = 0;
+        }
+    }
+
+    let mut used = 0usize;
+    while used < REGISTER_COUNT {
+        let mut best: Option<usize> = None;
+        let mut best_score = MIN_SCORE.wrapping_sub(1);
+        for (index, score) in scores.iter().enumerate() {
+            let eligible = word.get(index).copied().unwrap_or(false);
+            if eligible
+                && *score > best_score
+                && registers.get(index).copied().flatten().is_none()
+            {
+                best = Some(index);
+                best_score = *score;
+            }
+        }
+        let Some(index) = best else { break; };
+        if let Some(slot) = registers.get_mut(index) {
+            *slot = Some(X19.wrapping_add(used as u32));
+        }
+        used = used.wrapping_add(1);
+    }
+    Plan { registers, used }
+}

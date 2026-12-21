@@ -211,6 +211,104 @@ pub fn cmn_imm(rn: u32, imm: u32) -> u32 {
     adds_imm(XZR, rn, imm)
 }
 
+/// 64-bit logical immediate forms. `n_immr_imms` packs N, immr and imms.
+pub fn and_imm(rd: u32, rn: u32, n: u32, immr: u32, imms: u32) -> u32 {
+    0x9200_0000 | ((n & 1) << 22) | ((immr & 63) << 16) | ((imms & 63) << 10) | rd_rn(rd, rn)
+}
+
+pub fn orr_imm(rd: u32, rn: u32, n: u32, immr: u32, imms: u32) -> u32 {
+    0xB200_0000 | ((n & 1) << 22) | ((immr & 63) << 16) | ((imms & 63) << 10) | rd_rn(rd, rn)
+}
+
+pub fn eor_imm(rd: u32, rn: u32, n: u32, immr: u32, imms: u32) -> u32 {
+    0xD200_0000 | ((n & 1) << 22) | ((immr & 63) << 16) | ((imms & 63) << 10) | rd_rn(rd, rn)
+}
+
+pub fn ands_imm(rd: u32, rn: u32, n: u32, immr: u32, imms: u32) -> u32 {
+    0xF200_0000 | ((n & 1) << 22) | ((immr & 63) << 16) | ((imms & 63) << 10) | rd_rn(rd, rn)
+}
+
+fn ror_elem(value: u64, rotate: u32, esize: u32) -> u64 {
+    if esize == 0 || esize > 64 {
+        return value;
+    }
+    let r = rotate.checked_rem(esize).unwrap_or(0);
+    let mask = if esize >= 64 {
+        u64::MAX
+    } else {
+        1u64.wrapping_shl(esize).wrapping_sub(1)
+    };
+    let v = value & mask;
+    if r == 0 {
+        v
+    } else {
+        ((v >> r) | (v << esize.wrapping_sub(r))) & mask
+    }
+}
+
+/// Decode an AArch64 logical immediate. Returns `None` for the reserved all-ones element.
+#[partial]
+pub fn decode_logical_imm(n: u32, immr: u32, imms: u32) -> Option<u64> {
+    let mut len: u32 = 0;
+    let mut bit: u32 = 7;
+    let pattern = ((n & 1) << 6) | ((!imms) & 0x3F);
+    let mut found = false;
+    while bit > 0 {
+        bit = bit.wrapping_sub(1);
+        if !found && ((pattern >> bit) & 1) != 0 {
+            len = bit;
+            found = true;
+        }
+    }
+    if !found || len < 1 {
+        return None;
+    }
+    let esize = 1u32.wrapping_shl(len);
+    if esize > 64 {
+        return None;
+    }
+    let levels = esize.wrapping_sub(1);
+    let s = imms & levels;
+    let r = immr & levels;
+    if s == levels {
+        return None;
+    }
+    let welem = ror_elem(1u64.wrapping_shl(s.wrapping_add(1)).wrapping_sub(1), r, esize);
+    let mut out: u64 = 0;
+    let mut shift: u32 = 0;
+    while shift < 64 {
+        out |= welem.wrapping_shl(shift);
+        shift = shift.wrapping_add(esize);
+    }
+    Some(out)
+}
+
+/// Encode `imm` as a 64-bit logical immediate `(N, immr, imms)`, if one exists.
+#[partial]
+pub fn encode_logical_imm(imm: u64) -> Option<(u32, u32, u32)> {
+    if imm == 0 || imm == u64::MAX {
+        return None;
+    }
+    let mut n: u32 = 0;
+    while n < 2 {
+        let mut immr: u32 = 0;
+        while immr < 64 {
+            let mut imms: u32 = 0;
+            while imms < 64 {
+                if let Some(decoded) = decode_logical_imm(n, immr, imms) {
+                    if decoded == imm {
+                        return Some((n, immr, imms));
+                    }
+                }
+                imms = imms.wrapping_add(1);
+            }
+            immr = immr.wrapping_add(1);
+        }
+        n = n.wrapping_add(1);
+    }
+    None
+}
+
 /// Move register (do NOT use with SP; use `mov_sp` when either operand is SP).
 pub fn mov_reg(rd: u32, rm: u32) -> u32 {
     0xAA00_03E0 | ((rm & 31) << 16) | (rd & 31)
