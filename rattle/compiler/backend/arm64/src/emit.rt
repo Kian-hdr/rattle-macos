@@ -2665,7 +2665,7 @@ pub fn compile_function(
         save_base,
     };
 
-    // ---- Prologue: stack limit check + frame setup + save RES_REG & X0..X5 + copy params to homes
+    // ---- Prologue: stack limit check + frame setup + save RES_REG + initialize parameter homes
     let ok_stack = ctx.b.new_label();
     ctx.b.sub_const(X9, SP, frame_total.wrapping_add(16));
     ctx.b.emit(cmp_reg(X9, LIMIT_REG));
@@ -2690,33 +2690,29 @@ pub fn compile_function(
     }
     ctx.b.store_at(Width::B64, RES_REG, FP, -8);
 
-    let reg_params = param_count.min(6);
-    let mut pi: usize = 0;
-    while pi < reg_params {
-        ctx.b.store_at(
-            Width::B64,
-            arg_reg(pi),
-            FP,
-            (-16i64).wrapping_sub((pi as i64).wrapping_mul(8)),
-        );
-        pi = pi.wrapping_add(1);
-    }
-
-    pi = 0;
+    // The six register arguments are intact: frame setup and callee-save
+    // stores touch only SP, FP, LR, and X9/X15. Home initialization uses
+    // callee-saved registers or X9..X13/X15, so later arguments remain intact.
+    let mut pi = 0usize;
     while pi < param_count {
         let h = ctx.home(pi as Local);
-        let in_off: i64 = if pi < 6 {
-            (-16i64).wrapping_sub((pi as i64).wrapping_mul(8))
-        } else {
-            16i64.wrapping_add(((pi.wrapping_sub(6)) as i64).wrapping_mul(8))
-        };
         if h.size > 0 {
-            if h.is_word {
-                ctx.b.load_at(Width::B64, X9, FP, in_off);
-                ctx.store_word(pi as Local, X9);
+            if pi < 6 {
+                let arg = arg_reg(pi);
+                if h.is_word {
+                    ctx.store_word(pi as Local, arg);
+                } else {
+                    ctx.b.copy_fixed(FP, neg_off(h.depth), arg, 0, h.size);
+                }
             } else {
-                ctx.b.load_at(Width::B64, X11, FP, in_off);
-                ctx.b.copy_fixed(FP, neg_off(h.depth), X11, 0, h.size);
+                let in_off = 16i64.wrapping_add(((pi.wrapping_sub(6)) as i64).wrapping_mul(8));
+                if h.is_word {
+                    ctx.b.load_at(Width::B64, X9, FP, in_off);
+                    ctx.store_word(pi as Local, X9);
+                } else {
+                    ctx.b.load_at(Width::B64, X11, FP, in_off);
+                    ctx.b.copy_fixed(FP, neg_off(h.depth), X11, 0, h.size);
+                }
             }
         }
         pi = pi.wrapping_add(1);
