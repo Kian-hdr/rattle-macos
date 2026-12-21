@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "release_status": "experimental",
+  "host": {
+    "cpu": "Apple M5",
+    "macos": "27.2.1"
+  },
+  "baseline": "prior stack optimizer",
+  "workloads": [
+    "invoice",
+    "access_log",
+    "telemetry"
+  ],
+  "long_median_cpu_seconds": {
+    "stack": [
+      10.96587,
+      14.697695000000001,
+      8.717220000000001
+    ],
+    "mir": [
+      2.7506980000000003,
+      3.517462,
+      2.4513730000000002
+    ],
+    "whole": [
+      2.767604,
+      3.459545,
+      2.503329
+    ],
+    "rust": [
+      0.423961,
+      0.48481299999999994,
+      0.296717
+    ]
+  },
+  "geomean_speedup_each_crate": 3.8981887939724307,
+  "geomean_speedup_whole_program": 3.8845718209676217,
+  "geomean_cpu_ratio_each_crate_to_rust": 7.299274734002093,
+  "valid_runs": 116,
+  "matching_responses": 179108,
+  "native_machine_code_proof": "incomplete"
+}

@@ -1,0 +1,7 @@
+src/Lib.antt:58:21: TypeMismatch: in `decode-movz-x0-41`: computed as far as they go, the two types differ only where one has `41` (expected) and the other has `42` (found)
+  as printed, the two types differ only where one has `some (movz 0 41 0)` (expected), right after `decode (word-of-bytes 64 5 128 210) ≡`, and the other has `decode (word-of-bytes 64 5 128 210)`
+  (found)
+  expected type `decode (word-of-bytes 64 5 128 210) ≡ some (movz 0 41 0)`, but this has type `decode (word-of-bytes 64 5 128 210) ≡ decode (word-of-bytes 64 5 128 210)`
+src/Lib.antt: 24 declaration(s) admitted, 1 rejected, 0 with holes
+antt-project.json: library `Arm64DarwinISA`: 1 module(s) (1 with errors), 24 declaration(s) admitted, 1 not, with 11 module(s) of its dependencies (11 elaborated); native code enabled (nat: "native-extensions" in the project file): it answered in the checks of 47 kernel item(s) of this library or of what it reaches
+antt-project.json: 1 library checked together: 1 module(s), 1 with errors, 24 declaration(s) admitted, 1 not, in 0.18 s

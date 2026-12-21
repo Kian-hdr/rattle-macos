@@ -1,0 +1,2 @@
+src/Seven.antt: note: 11 note(s) or warning(s) in 9 imported module(s) aren't shown. `antt report src/Seven.antt` lists them
+src/Seven.antt: 20 declaration(s) admitted, 0 rejected, 0 with holes; native code enabled (nat, char, string: "native-extensions" in the project file): it answered in the checks of 2251 of the kernel item(s) this session admitted

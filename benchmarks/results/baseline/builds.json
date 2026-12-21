@@ -1,0 +1,66 @@
+{
+  "original": {
+    "program": "original",
+    "seconds": 13.127183667,
+    "executable_bytes": 723696,
+    "sha256": "ad1344865c2e3eacf58a3bd9316d9830b65549e2a462f58d8892ddf5494dfa9e",
+    "command": [
+      "<port-checkout>/research/arm64_optimizer/build-worker.sh",
+      "<worker-source>",
+      "<port-checkout>/build/ind895_baseline_20261221/original"
+    ]
+  },
+  "stack": {
+    "program": "stack",
+    "seconds": 10.890988541999999,
+    "executable_bytes": 641616,
+    "sha256": "bbf15206bd05fb1ec8267d1ab1a1115ff31c511031e8975b427acc9f88ee97a9",
+    "command": [
+      "<port-checkout>/research/arm64_optimizer/build-worker.sh",
+      "<worker-source>",
+      "<port-checkout>/build/ind895_baseline_20261221/stack"
+    ]
+  },
+  "scalar": {
+    "program": "scalar",
+    "seconds": 10.698831874999996,
+    "executable_bytes": 641616,
+    "sha256": "5cecfcff97933a9c65b9c4c5caad79ad636189391051df59590924b3455cbc71",
+    "command": [
+      "<port-checkout>/research/arm64_optimizer/build-worker.sh",
+      "<worker-source>",
+      "<port-checkout>/build/ind895_baseline_20261221/scalar"
+    ]
+  },
+  "inline": {
+    "program": "inline",
+    "seconds": 10.723538874999996,
+    "executable_bytes": 641616,
+    "sha256": "210495e0180f7e0726a316346b2f2287cdb0658a11c3f60dfce7c9f524c4df95",
+    "command": [
+      "<port-checkout>/research/arm64_optimizer/build-worker.sh",
+      "<worker-source>",
+      "<port-checkout>/build/ind895_baseline_20261221/inline"
+    ]
+  },
+  "rust": {
+    "program": "rust",
+    "seconds": 2.560000500000001,
+    "executable_bytes": 518264,
+    "sha256": "de6e7b8483cfadf7a2eab736d3308bf987f05b20dfa85b1af41b3a98928a07ba",
+    "command": [
+      "<local-path>",
+      "+1.99.1",
+      "--edition=2024",
+      "-C",
+      "opt-level=3",
+      "-C",
+      "codegen-units=1",
+      "-C",
+      "lto=thin",
+      "<port-checkout>/build/ind895_baseline_20261221/rust.rs",
+      "-o",
+      "<port-checkout>/build/ind895_baseline_20261221/rust"
+    ]
+  }
+}

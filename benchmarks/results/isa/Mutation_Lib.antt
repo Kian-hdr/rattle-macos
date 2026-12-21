@@ -1,0 +1,129 @@
+-- Initial user-mode AArch64 instruction model. The public model must be extended
+-- and composed with MIR, loader, runtime, concurrency and final executable proofs.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌/◌, ◌%◌, ◌<◌, ◌^◌
+from native.Bool use eqb
+from std.Bool use cond
+from std.Option use Option, none, some
+from std.Path use refl, ◌≡◌
+
+pub data Instruction : Type 0 where
+  movz : ℕ → ℕ → ℕ → Instruction
+  add-imm : ℕ → ℕ → ℕ → Instruction
+  ret-lr : Instruction
+
+-- Instruction bit layouts follow the A64 64-bit encodings. Fields are extracted
+-- from the actual little-endian instruction word, never from the emitter's IR.
+abbrev pub decode : ℕ → Option Instruction
+decode word =
+  cond (eqb (word / 8388608) 421)
+    (some (movz (word % 32) (word / 32 % 65536) (word / 2097152 % 4)))
+    (cond (eqb (word / 4194304) 580)
+      (some (add-imm (word % 32) (word / 32 % 32) (word / 1024 % 4096)))
+      (cond (eqb word 3596551104) (some ret-lr) none))
+
+abbrev pub encode-movz : ℕ → ℕ → ℕ → ℕ
+encode-movz rd imm hw = 3531603968 + hw * 2097152 + imm * 32 + rd
+
+abbrev pub encode-add : ℕ → ℕ → ℕ → ℕ
+encode-add rd rn imm = 2432696320 + imm * 1024 + rn * 32 + rd
+
+pub decode-movz : (rd imm hw : ℕ) → rd < 32 → imm < 65536 → hw < 4 →
+  decode (encode-movz rd imm hw) ≡ some (movz rd imm hw)
+decode-movz rd imm hw rd-ok imm-ok hw-ok =
+  let word = encode-movz rd imm hw in
+  let top : word / 8388608 ≡ 421 = omega in
+  let dest : word % 32 ≡ rd = omega in
+  let imm-bits : word / 32 % 65536 ≡ imm = omega in
+  let shift : word / 2097152 % 4 ≡ hw = omega in
+  rw (top, dest, imm-bits, shift) refl
+
+pub decode-add : (rd rn imm : ℕ) → rd < 32 → rn < 32 → imm < 4096 →
+  decode (encode-add rd rn imm) ≡ some (add-imm rd rn imm)
+decode-add rd rn imm rd-ok rn-ok imm-ok =
+  let word = encode-add rd rn imm in
+  let not-move : word / 8388608 ≡ 290 = omega in
+  let top : word / 4194304 ≡ 580 = omega in
+  let dest : word % 32 ≡ rd = omega in
+  let source : word / 32 % 32 ≡ rn = omega in
+  let immediate : word / 1024 % 4096 ≡ imm = omega in
+  rw (not-move, top, dest, source, immediate) refl
+
+pub decode-ret : decode 3596551104 ≡ some ret-lr
+decode-ret = refl
+
+abbrev pub word-of-bytes : ℕ → ℕ → ℕ → ℕ → ℕ
+word-of-bytes b0 b1 b2 b3 = b0 + b1 * 256 + b2 * 65536 + b3 * 16777216
+
+pub decode-movz-x0-41 : decode (word-of-bytes 64 5 128 210) ≡ some (movz 0 41 0)
+decode-movz-x0-41 = refl
+
+pub decode-add-x0-1 : decode (word-of-bytes 0 4 0 145) ≡ some (add-imm 0 0 1)
+decode-add-x0-1 = refl
+
+pub decode-ret-bytes : decode (word-of-bytes 192 3 95 214) ≡ some ret-lr
+decode-ret-bytes = refl
+
+pub record State : Type 0 where
+  pub gpr : ℕ → ℕ
+  pub sp : ℕ
+  pub pc : ℕ
+
+abbrev pub u64 : ℕ → ℕ
+u64 value = value % (2 ^ 64)
+
+-- Register 31 denotes XZR for MOVZ, but SP for the unshifted ADD immediate.
+abbrev pub read-with-sp : State → ℕ → ℕ
+read-with-sp state reg = cond (eqb reg 31) state.sp (state.gpr reg)
+
+abbrev pub write-gpr : State → ℕ → ℕ → State
+write-gpr state rd value = record {
+  gpr = λ reg. cond (eqb reg rd) (u64 value) (state.gpr reg);
+  sp = state.sp;
+  pc = u64 (state.pc + 4);
+}
+
+abbrev pub execute : Instruction → State → State
+execute (movz rd imm hw) state = cond (eqb rd 31)
+  (record { gpr = state.gpr; sp = state.sp; pc = u64 (state.pc + 4) })
+  (write-gpr state rd (imm * 2 ^ (16 * hw)))
+execute (add-imm rd rn imm) state =
+  let value = u64 (read-with-sp state rn + imm) in
+  cond (eqb rd 31)
+    (record { gpr = state.gpr; sp = value; pc = u64 (state.pc + 4) })
+    (write-gpr state rd value)
+execute ret-lr state = record { gpr = state.gpr; sp = state.sp; pc = state.gpr 30 }
+
+abbrev pub step : ℕ → State → Option State
+step word state = elim (decode word) [ none ↦ none | some instruction ↦ some (execute instruction state) ]
+
+pub step-movz : (state : State) (rd imm hw : ℕ) → rd < 32 → imm < 65536 → hw < 4 →
+  step (encode-movz rd imm hw) state ≡ some (execute (movz rd imm hw) state)
+step-movz state rd imm hw rd-ok imm-ok hw-ok =
+  rw (decode-movz rd imm hw rd-ok imm-ok hw-ok) refl
+
+pub step-add : (state : State) (rd rn imm : ℕ) → rd < 32 → rn < 32 → imm < 4096 →
+  step (encode-add rd rn imm) state ≡ some (execute (add-imm rd rn imm) state)
+step-add state rd rn imm rd-ok rn-ok imm-ok = rw (decode-add rd rn imm rd-ok rn-ok imm-ok) refl
+
+pub step-ret : (state : State) → step 3596551104 state ≡ some (execute ret-lr state)
+step-ret state = refl
+
+abbrev pub arithmetic-fixture : State → State
+arithmetic-fixture state = execute ret-lr (execute (add-imm 0 0 1) (execute (movz 0 41 0) state))
+
+abbrev pub fixture-steps : State → Option State
+fixture-steps state =
+  elim (step (word-of-bytes 32 5 128 210) state) [
+    none ↦ none |
+    some first ↦ elim (step (word-of-bytes 0 4 0 145) first) [
+      none ↦ none |
+      some second ↦ step (word-of-bytes 192 3 95 214) second ] ]
+
+pub fixture-exact-steps : (state : State) → fixture-steps state ≡ some (arithmetic-fixture state)
+fixture-exact-steps state = refl
+
+pub fixture-result : (state : State) → (arithmetic-fixture state).gpr 0 ≡ 42
+fixture-result state = refl
+
+pub fixture-return : (state : State) → (arithmetic-fixture state).pc ≡ state.gpr 30
+fixture-return state = refl

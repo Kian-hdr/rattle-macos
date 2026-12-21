@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "If you use this experimental software or its benchmark evidence, please cite this repository and credit the upstream Rattle and community port projects."
+title: "Rattle for macOS: Apple Silicon compiler optimization research"
+authors:
+  - family-names: Konrad
+    given-names: Kian
+version: 0.1.0-alpha.1
+date-released: 2026-12-21
+license: Apache-2.0
+repository-code: "https://github.com/Kian-hdr/rattle-macos"
+keywords:
+  - Rattle
+  - Apple Silicon
+  - ARM64
+  - macOS
+  - compiler
+  - formal verification

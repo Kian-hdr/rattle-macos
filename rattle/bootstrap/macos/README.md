@@ -5,6 +5,9 @@ Complete, 100% native, **self-hosted Apple Silicon (`aarch64-apple-darwin`)** co
 > [!NOTE]
 > This is an unofficial Apple Silicon macOS port of [`anthropics/rattle`](https://github.com/anthropics/rattle) under the [Apache License 2.0](../../../LICENSE). Upstream `--target x86_64-linux` ELF cross-compilation remains intact.
 
+> [!IMPORTANT]
+> Historical community bootstrap documentation. The earlier community fixed point and proof observations do not qualify this experimental optimized compiler or establish an end-to-end ARM64 machine-code theorem. See [current verification status](../../../docs/VERIFICATION.md) and [source provenance](../../../docs/PROVENANCE.md).
+
 ## Self-Hosted Fixed-Point Verification
 
 | Stage | Builder → Output | Size | SHA-256 | Result |
@@ -21,7 +24,7 @@ Complete, 100% native, **self-hosted Apple Silicon (`aarch64-apple-darwin`)** co
 |---|---|---|
 | **Self-Hosted Compiler (`build/rattle`)** | Native `arm64` | Full 210-crate Rattle CLI (`build`, `interface`, `codegen-interface`, `mir`, `shims`, `interpret`, `logic`, `contracts`, `theorem`, `typing`, `verdict`, `arm64-link`). Defaults to `--target arm64-macos` while preserving upstream `--target x86_64-linux` ELF cross-compilation. |
 | **Pure-Rattle ARM64 Mach-O Backend ([`compiler/backend/arm64/`](../../compiler/backend/arm64/))** | Native `arm64` | 10 `#![never_panics]` modules (`arm64.rt`, `buf.rt`, `data.rt`, `darwin.rt`, `emit.rt`, `lib.rt`, `macho.rt`, `ops.rt`, `runtime.rt`, `sha256.rt`): direct AArch64 ISA encoding, 8–128-bit & wide/carrying/saturating/atomic/SIMD/float ops, 78 `libSystem.B.dylib` imports, Darwin AAPCS64 FFI adapters, deterministic 16 KiB Mach-O + `LC_DYLD_CHAINED_FIXUPS` + `LC_UUID` + embedded SHA-256 ad-hoc `LC_CODE_SIGNATURE` (`CS_ADHOC \| CS_LINKER_SIGNED`). |
-| **Embedded AnTT Formal Prover (`build/libantt_facade.dylib`)** | Native `arm64` | Native `aarch64-apple-darwin` dynamic library exporting all 141 `_rattle_shim_*` symbols (`@loader_path/libantt_facade.dylib`). Checks all 42 formal AnTT logic libraries in ~5s, proves contracts/theorems in <1s, rejects false contracts with counterexamples, and emits formally verified signed Mach-O or ELF binaries via `verdict`. |
+| **Embedded AnTT Formal Prover (`build/libantt_facade.dylib`)** | Native `arm64` | Native `aarch64-apple-darwin` dynamic library exporting all 141 `_rattle_shim_*` symbols (`@loader_path/libantt_facade.dylib`). Checks all 42 formal AnTT logic libraries in ~5s, proves contracts/theorems in <1s, rejects false contracts with counterexamples, and emits signed Mach-O or ELF binaries via `verdict`. The existing native ARM64 emission does not have the complete machine-code refinement theorem. |
 | **Standalone AnTT & Aeneas `proved` Kernel (`antt/`)** | Native `arm64` | Patched [`artifact.rs`](../../../antt/crates/antt-elab/src/artifact.rs) (`LC_UUID` via `current_exe()`), [`raw.rs`](../../../antt/kernels/proved/store/src/raw.rs) (`MAP_PRIVATE \| MAP_ANON`, `MADV_FREE`), and [`lib.rs`](../../../antt/crates/antt-core/src/lib.rs). |
 | **Stage 0 Formal Backend (`RattleMacOS`, [`src/`](src/))** | Verified | 19 pure-AnTT modules + 20 machine-checked formal theorems ([`src/Proofs.antt`](src/Proofs.antt)), independently verified by `antt-core --kernel proved` (`axioms: none`). |
 | **Lean 4.33.1 `x86-model`** | Native `arm64` | `@x86`, `@x86-user`, and `@x86-demo` (994 jobs) build natively with `lake build`. |
@@ -41,11 +44,11 @@ Complete, 100% native, **self-hosted Apple Silicon (`aarch64-apple-darwin`)** co
 # Cross-compile from macOS to x86_64-linux static-PIE ELF
 ./rattle/bootstrap/macos/rattle-macos build rattle/tests/programs/operations/src/main.rt -o build/ops.elf --profile core --target x86_64-linux
 
-# Formally prove a Rattle program with AnTT (`logic` -> `theorem` -> `verdict`) and emit a verified arm64 Mach-O
+# Formally prove a Rattle program with AnTT (`logic` -> `theorem` -> `verdict`) and emit an arm64 Mach-O (native refinement remains open)
 ./rattle/bootstrap/macos/rattle-macos prove rattle/bootstrap/macos/tests/proved_demo/proved_demo.rt \
   -o build/proved_demo \
   --proof Lib.antt=rattle/bootstrap/macos/tests/proved_demo/proofs.antt
-./build/proved_demo; echo "exit=$?"   # exit=42 (formally proved!)
+./build/proved_demo; echo "exit=$?"   # exit=42 (program result)
 
 # Run the MIR interpreter natively (takes compiled `.mir` units)
 ./build/rattle interpret --crate-name operations --output build/ops.out \
@@ -78,10 +81,10 @@ python3 rattle/bootstrap/macos/build_rattle.py write-manifest compiler/cli/boots
 python3 rattle/bootstrap/macos/compile.py -j 8 --work build/stage1/bootstrap.work \
   build/stage1/bootstrap.crates build/stage1/bootstrap
 
-# 4. Self-host Stage 2 -> Stage 3 -> Stage 4 and install verified `build/rattle` + `build/libantt_facade.dylib`
+# 4. Self-host Stage 2 -> Stage 3 -> Stage 4 and install self-hosted `build/rattle` + `build/libantt_facade.dylib`
 python3 rattle/bootstrap/macos/build_rattle.py self-host build/stage1/bootstrap -j 8
 
-# 5. Verify everything end-to-end
+# 5. Run community self-tests
 ./rattle/bootstrap/macos/rattle-macos self-test
 ```
 

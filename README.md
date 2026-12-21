@@ -1,114 +1,78 @@
-# Rattle
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
+    <img src="docs/assets/banner-light.svg" width="960" alt="Rattle for macOS — Native ARM64 compiler research">
+  </picture>
+</p>
+<p align="center"><img src="docs/assets/rattle-icon.svg" width="96" height="96" alt="Rattle macOS research project icon"></p>
+<p align="center"><a href="https://github.com/Kian-hdr/rattle-macos/releases/download/v0.1.0-alpha.1/rattle-macos-v0.1.0-alpha.1-arm64.tar.gz"><img src="docs/assets/downloads/macos.svg" width="240" height="48" alt="Download for macOS ARM64"></a></p>
+<p align="center"><a href="https://github.com/Kian-hdr/rattle-macos/releases/tag/v0.1.0-alpha.1">Experimental v0.1.0-alpha.1</a> · ARM64 command-line archive · Tested on Apple M5, macOS 27.2.1</p>
+<p align="center"><a href="docs/INSTALL.md">Install and run</a> · <a href="benchmarks/README.md">Benchmarks</a> · <a href="docs/ARCHITECTURE.md">Architecture</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
 
-Research preview. Not maintained and not accepting contributions.
+## A native experimental Rattle compiler for Apple Silicon
 
-> [!WARNING]
-> Rattle is not security audited, so it should not be used for deployment or verification of untrusted or malicious code.
+Rattle is a Rust-like research programming language with contracts and proofs written in the AnTT proof assistant. This independent port builds on [Anthropic Rattle](https://github.com/anthropics/rattle) and the [community macOS port](https://github.com/xymoxy/rattle). It directly emits native ARM64 Mach-O programs and experiments with reuse of upstream MIR optimization for the Apple Silicon backend.
 
-> [!NOTE]
-> **Apple Silicon macOS Port (`arm64-macos`)**: This fork adds a complete, self-hosted native Apple Silicon (`aarch64-apple-darwin`) backend, embedded AnTT formal prover (`libantt_facade.dylib`), pure-Rattle 64-bit Mach-O + SHA-256 ad-hoc code-signing emitter, and Stage 3 == Stage 4 byte-for-byte fixed-point self-hosting (while preserving upstream `--target x86_64-linux`). See [**`rattle/bootstrap/macos/README.md`**](rattle/bootstrap/macos/README.md) for quickstart and bootstrap instructions.
+> [!IMPORTANT]
+> Research preview. Application measurements use unproved builds. Partial ARM64 instruction and MIR target proofs have been checked, and the end-to-end theorem for emitted ARM64 machine code and Darwin interfaces is still open. macOS 26 and broader Apple Silicon qualification are future work. See [verification status](docs/VERIFICATION.md).
 
-Rattle is a Rust-like, dependently-typed language with the following goals:
+## Performance
 
-- **Correctness**: Rattle enables end-to-end verification of general-purpose programs, all the way down to their executable's bytes running on the target processor. It includes memory safety by default but scales up to functional correctness proofs of large systems, and it clearly states its assumptions on its environment.
-- **Fast compilation**: Rattle aims for 10x faster debug builds than Rust and fast incremental builds, with less than 100ms from an edit to a binary in incremental mode.
-- **Fast binaries**: Rattle is as expressive as Rust and is suitable for low-level systems programming, from OS kernels and drivers to language runtimes to distributed systems. It has a fully verified, self-hosted O3 backend that is competitive with LLVM O3.
+**3.90× geometric-mean CPU speedup** over our previous stack-optimized Rattle variant, across three long matched application workloads. The each-crate MIR experiment passed **116/116** executions across the comparison suite, with 179,108 matching responses. Whole-program mode achieved 3.89×. Results are from one Apple M5 host.
 
-We built Rattle to enable the development of high-performance, general-purpose programs with strong correctness guarantees and a relatively small trusted codebase. Our design of Rattle is intended to scale to large codebases and with increasing model intelligence, where smarter models can assist with mechanizing the proofs for increasingly complex implementations. We believe formal verification of programs is a critical technology for enabling the correct and secure development of software when LLMs write most code.
+![Long-run CPU time comparison for prior stack optimization, per-crate and whole-program MIR, and Rust](docs/assets/benchmark_cpu.svg)
 
-This repository contains several major artifacts:
+| Long workload | Prior stack CPU | MIR each-crate CPU | Speedup |
+|---|---:|---:|---:|
+| Invoice | 10.97 s | 2.75 s | 3.99× |
+| Access log | 14.70 s | 3.52 s | 4.18× |
+| Telemetry | 8.72 s | 2.45 s | 3.56× |
 
-| Folder | Contents |
-|---|---|
-| [`rattle/`](rattle/README.md) | The Rattle language: its compiler, program logic, standard library and examples |
-| [`antt/`](antt/README.md) | AnTT, the dependent type theory and proof assistant in which contracts and proofs are written |
-| [`x86-model/`](x86-model/README.md) | A formal model of x86 processors and Linux processes, in both Lean and AnTT |
+The optimized worker is 25.6% larger, one observed build increased from 12.56 to 20.26 seconds, and its geometric-mean CPU time remains 7.30× the same-source optimized Rust worker. [Full data, methods and reproducibility](benchmarks/README.md).
 
-## Overview
+## Quick start
 
-Rattle functions are annotated with `requires` and `ensures` contracts, which are expressed in AnTT. For example, this accessor of [a `Vec`](rattle/tests/programs/vec/vec/src/lib.rt) has no bounds check, since each caller proves that the index is in bounds.
+Clone the source at the experimental release tag and unpack the matching CLI archive into the checkout's `build/` directory, following [installation instructions](docs/INSTALL.md). Run the bundled compiler and build a small program using the checked experiment's explicit O3 path.
 
-```rattle
-#[total]
-pub fn at(&self, index: usize) -> &T
-    requires { index < length self.now }
-    ensures { specs.IsAt self.now index result.now }
-{
-    unsafe { &*self.buffer.as_ptr().add(index) }
-}
+```bash
+./build/rattle --help
+RATTLE_PORT_ROOT="$PWD" RATTLE_BIN="$PWD/build/rattle" \
+  ./research/arm64_optimizer/build-worker.sh \
+  rattle/tests/programs/hello/src/main.rt build/hello --no-fallback
+./build/hello
 ```
 
-Rattle has fully defined formal semantics on its MIR, the compiler's intermediate representation, and a function's contracts are lifted into proof obligations over its MIR. The compiler then lowers MIR into an x86 Linux executable via its verified backends, and each backend has to prove that it preserves the original program's semantics. Because the surface language does not currently have defined semantics, the frontend's compilation of Rattle source to MIR is trusted. 
+Expected output is `hello`. A Darwin native proof is not implied by compiling or running this example.
 
-The compiler itself is [bootstrapped directly from AnTT](rattle/README.md#bootstrapping). See [the threat model](rattle/docs/THREAT_MODEL.md) for more details.
+## How it works
 
-## Demos
+```mermaid
+flowchart TD
+    A["Rattle source (.rt)"] --> B["Resolve, type check, lower to MIR"]
+    B --> C["Experimental O3 MIR rewrites"]
+    B --> D["Default ARM64 lowering"]
+    C --> E["Apply rewrites and lower"]
+    E --> F["ARM64 instruction encoding"]
+    D --> F
+    F --> G["Mach-O image and ad-hoc signature"]
+    G --> H["Darwin loader and libSystem"]
+    B --> I["AnTT contracts and MIR theorem"]
+    I -. "native refinement open" .-> G
+```
 
-### Rattle
+Explore the [compiler pipeline, Mach-O layout, stack memory and register use](docs/ARCHITECTURE.md), [formal models and proof boundaries](docs/VERIFICATION.md), and [capabilities and use cases](docs/USE_CASES.md).
 
-- [A verified compiler](rattle/examples/exprc/README.md) from a small expression language to x86 executables. Its specification is just an interpreter, and its theorem is one line: when Linux loads and runs the bytes it emits, they print what the interpreter returns.
-- [A verified zlib](rattle/examples/zlib/README.md) that decompresses whole files about 1.5x as fast as libdeflate, the fastest unverified library in our preliminary benchmark. Three implementations meet the same 500-line specification, and even the inline AVX-512 assembly is proved.
-- [A verified ray tracer](rattle/examples/ray_tracer/README.md), proved from the physics over real numbers down to floating point, SIMD and threads. Its specification is proven to converge to the rendering equation, and the implementation is competitive with industry ray tracers on millions of shapes (preliminary).
+## Continue the research
 
-### AnTT
+Start with [CONTRIBUTING.md](CONTRIBUTING.md), the [research roadmap](docs/ROADMAP.md), the [open issues](https://github.com/Kian-hdr/rattle-macos/issues) and the [agent entry point](AGENTS.md). The prior scalar-register and bounded-inlining experiments and the incomplete native target proof branch are accessible separately. The measured compiler snapshot is retained independently of documentation changes.
 
-- [Nearly all of Lean's Mathlib](antt/mathlib/README.md), as an AnTT library: over 230,000 theorems, translated and checked.
-- [An existing Lean proof of the Generalized Riemann Hypothesis](antt/mathlib/README.md), based on Levent Alpöge's proof with Claude, and translated into 1.4 GB of AnTT proof terms and checked. The same checker that verifies your Rattle programs scales to research mathematics. Note that this proof has not been peer-reviewed yet.
-
-### The formal x86 processor model
-
-- [Linux boots on the model](x86-model/x86-examples/README.md), from reset to a shell on four processors. It can also boot a second Linux inside a virtual machine. The model is executable (in Lean) and complete enough to run a real kernel.
-- [Full user-space applications](x86-model/x86-examples/README.md), such as GCC, Python, Java with its JIT, nginx and Doom run. Even Lean runs on the model, where it checks a proof about the model while running on the model.
-- [A verified compiler for a small expression language in Lean](x86-model/x86-demo/README.md), the counterpart of the Rattle one, shows how to prove programs against the model.
-
-## Getting Started
-
-- To write Rattle programs, [build the compiler](rattle/README.md#building-from-source) and read [the guide](rattle/docs/GUIDE.md).
-- To learn AnTT, read [the primer](antt/docs/primer.md).
-- To work with an AI model, give it [the two skills](skills). They follow the Agent Skills format, so you can copy them into your tool's folder of skills.
-- To run binaries on the x86 processor model, follow [its build instructions](x86-model/README.md#building) and look at [the demo applications](x86-model/x86-examples/README.md).
-
-## Security considerations
-
-[The threat model](rattle/docs/THREAT_MODEL.md) enumerates the trusted base, and lists known holes. [AnTT's README](antt/README.md#trusted-base) describes the proof checker's trusted base.
-
-- AnTT and Rattle both have known holes, and there may be more. Please do not use either for production use cases.
-- Bootstrapping the Rattle toolchain depends on AnTT, which is currently unverified, which then uses the Rust toolchain. Theorems about Rattle's compiler do not strictly carry over to the `rattle` executable since it statically links AnTT and musl.
-- Our proofs end at a model of x86 and Linux, whose match with the real ones is tested, not proved. It makes assumptions about its environment, and nothing checks them at run time. For example, it assumes the processor and kernel have no bugs, no debugger is attached, and nobody (including the program itself) writes to its memory through `/proc`. See [the threat model summary](rattle/docs/THREAT_MODEL.md#the-machine) and the full lists of assumptions for [Linux](x86-model/x86-user/docs/CLAIM.md) and [the processor](x86-model/x86/docs/CLAIM.md).
-- A check does not defend against hostile build files or forged caches. Do not share AnTT's or Bazel's cache with people or jobs that you do not trust.
-- Rattle makes no guarantees for a program that's built without proofs.
-- The scripts under `tools` and `tests` folders are for trusted input only.
-
-## Open questions
-
-- **Effects**: Contracts can say which system calls a function makes and whether it may panic or fail to terminate, but each statement has its own mechanism. Can we unify these with an effect system in the surface language?
-- **Contract legibility**: How can we make contracts legible to human readers that aren't familiar with AnTT? And how can we design the "pit of success" for adopting formal methods?
-- **Proving abort-freedom with stack and heap overflows**: Rattle's semantics model stack and heap overflows but currently don't provide a mechanism to rule them out. How should resource bounds look in contracts and get passed to the optimizing backend?
-- **Proving liveness and constant time**: We can prove termination but can't show liveness or security properties around timing or side channels.
-- **Proving FFI**: Calls to C take their declared contract as an axiom, and no theorem covers the resulting executable. Is there a way we can easily compose theorems across languages?
-- **Rattle for kernel development**: Rattle is ideal for high assurance kernel development but needs a freestanding target, model of the hardware, and assembly stubs that don't conform to the calling convention.
-- **More targets**: How should library crates be proven across multiple target architectures and operating systems? We currently only support x86-64 Linux with no glibc.
-- **Scaling verification**: Rattle currently verifies a single userspace Linux process. How can it scale up to theorems for large distributed systems?
-- **Incremental adoption**: How can we make it easy to incrementally adopt Rattle within an existing Rust crate graph as well as from other language ecosystems, like JavaScript, the JVM, and .NET?
-- **Toolchain and package management**: Rattle currently assumes a monorepo-like setup driven by Bazel and doesn't provide any package registry.
-
-## Acknowledgments
-
-Rattle builds on decades of work from the programming languages community. We owe the most to:
-
-- **Rust**: Rattle's syntax, type system, MIR, and standard library all follow Rust's, and our borrow checker follows Polonius. Our design for pinning comes from withoutboats's articles, especially Pinned Places (withoutboats, 2024).
-- **RustBelt and its successors**: Our program logic builds on Iris (Jung et al., JFP 2018), RustBelt (Jung et al., POPL 2018), RustBelt Meets Relaxed Memory (Dang et al., POPL 2020), RustHornBelt (Matsushita et al., PLDI 2022), RefinedRust (Gäher et al., PLDI 2024) and its follow-up (Gäher et al., OOPSLA 2026), and Nola (Matsushita et al., PLDI 2025).
-- **Semantics**: MIR's semantics draw on MiniRust, Miri (Jung et al., POPL 2026), Interaction Trees (Xia et al., POPL 2020), Choice Trees (Chappe et al., POPL 2023), and VIP (Lepigre et al., POPL 2022).
-- **Termination and deadlock freedom**: We follow Deadlock-Free Channels and Locks (Leino et al., ESOP 2010), Modular Termination Verification (Jacobs et al., ECOOP 2015), and Ghost Signals (Reinhard et al., CAV 2021).
-- **Verified compilation**: Our backend's proofs follow the papers on CompCert (Leroy, CACM 2009) and Concurrent CompCert (Cuellar et al., Princeton TR 2020), along with Sequential Reasoning for Optimizing Compilers under Weak Memory Concurrency (Cho et al., PLDI 2022).
-- **Compilers and runtimes**: We take our approach to generics from Swift, many optimizations from LLVM, our compiler's data-oriented design from Zig, and our allocator's design from Mimalloc (Leijen et al., APLAS 2019).
-- **Type theory**: AnTT implements Cartesian cubical type theory (Angiuli et al., MSCS 2021) with higher inductive types (Cavallo et al., POPL 2019). It draws on cooltt, redtt, Agda, and András Kovács's cctt and smalltt, and its libraries follow Lean and Mathlib.
-- **Processor and memory modeling**: We implement a standard non-deterministic operational semantics that describe x86 processors. The instruction semantics are based on the Intel and AMD manuals, as well as on synthesis of observed experimental data, similar to Stratified Synthesis (Heule et al., PLDI 2016). We implement an x86-TSO memory model (Sewell et al., CACM 2010).
-
-See [Rattle's related work](rattle/RELATED_WORK.md), [AnTT's sources](antt/docs/sources.md), and [the notices](NOTICE) for the full lists.
+- [Source and build provenance](docs/PROVENANCE.md)
+- [Benchmark data and reproducibility](benchmarks/README.md)
+- [Starter prompts for agents and developers](docs/STARTER_PROMPTS.md)
+- [Original upstream README and acknowledgments](UPSTREAM_README.md)
 
 ## License
 
-Copyright 2026 Anthropic PBC
+[Apache License 2.0](LICENSE) for the upstream project and eligible original contributions. See [NOTICE](NOTICE) and the [third-party and source provenance](docs/PROVENANCE.md). Commercial use, research, education and development are all permitted under the applicable terms. Upstream and community authors retain their attribution.
 
-The code is under the [Apache License 2.0](LICENSE), except where a folder's `NOTICE` or license file says otherwise. [`NOTICE`](NOTICE) lists the notices for the work of others.
+Apple Silicon optimization research and publication by Kian Konrad.

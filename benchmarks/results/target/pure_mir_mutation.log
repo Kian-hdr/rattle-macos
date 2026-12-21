@@ -1,0 +1,5 @@
+src/Seven.antt:152:24: TypeMismatch: in `after_own_step`: expected type `claim.ensures 7 (calls_in [])`, but this has type `◌≡◌ {A = ℕ} 7 7`
+  computed as far as they go, the two types are `Path ℕ 7 8` (expected) and `Path ℕ 7 7` (found)
+src/Seven.antt:161:1: DependsOnUnadmitted: 5 declarations that depend on `after_own_step`, which was rejected, were not checked: after_step, after_steps (via after_step), from_the_start (via after_steps), it_is_correct (via from_the_start), it_is_verified (via it_is_correct)
+src/Seven.antt: note: 11 note(s) or warning(s) in 9 imported module(s) aren't shown. `antt report src/Seven.antt` lists them
+src/Seven.antt: 14 declaration(s) admitted, 6 rejected, 0 with holes; native code enabled (nat, char, string: "native-extensions" in the project file): it answered in the checks of 2242 of the kernel item(s) this session admitted

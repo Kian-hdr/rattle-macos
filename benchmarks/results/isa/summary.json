@@ -1,0 +1,16 @@
+{
+  "model_check": "passed",
+  "byte_mutation_rejected": true,
+  "assembler_text_hex": "200580d200040091c0035fd6",
+  "native_result": 42,
+  "native_execution_exit": 0,
+  "files": {
+    "assemble.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "fixture": "d9afad441990f3ae4d2d67a8f85c63ae197387395be27ea5fb9130957b91a8eb",
+    "fixture.o": "f5f9aeb446e0a533fe8a025eecba1f20d3ea249ee5314a6b0c67e510f3ad4f2e",
+    "link.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "native.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "negative.log": "c0b2bbfd94052520ce0e64927c007a69cdd75755a9fcbc7c1cb04c384952f9e4",
+    "positive.log": "10fadd3c95125fa884992e53b58216b547fcc91960dda60aae5240e66039f7c3"
+  }
+}

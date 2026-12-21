@@ -1,0 +1,7 @@
+{
+  "target_validity": "passed",
+  "wrong_page_size_rejected": true,
+  "pure_arm64_target_mir": "passed",
+  "wrong_program_result_rejected": true,
+  "scope": "Generic MIR semantics at arm64_macos with no system-call model and bare loader; no native executable claim."
+}

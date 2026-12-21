@@ -1,0 +1,6 @@
+src/Lib.antt:19:20: TypeMismatch: in `native-page-size`: expected type `arm64_macos.page_size ≡ 4096`, but this has type `arm64_macos.page_size ≡ arm64_macos.page_size`
+  computed as far as they go, the two types are `Path ℕ 16384 4096` (expected) and `Path ℕ 16384 16384` (found)
+  (to paste this, add: from Prim.Native.Nat use ℕ)
+src/Lib.antt: 5 declaration(s) admitted, 1 rejected, 0 with holes
+antt-project.json: library `Arm64DarwinTarget`: 1 module(s) (1 with errors), 5 declaration(s) admitted, 1 not, with 99 module(s) of its dependencies (99 elaborated); native code enabled (nat, char, string: "native-extensions" in the project file): it answered in the checks of 938 kernel item(s) of this library or of what it reaches
+antt-project.json: 1 library checked together: 1 module(s), 1 with errors, 5 declaration(s) admitted, 1 not, in 0.62 s

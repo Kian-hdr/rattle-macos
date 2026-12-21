@@ -1,0 +1,58 @@
+{
+  "stack": {
+    "program": "stack",
+    "seconds": 12.558837125,
+    "executable_bytes": 641616,
+    "sha256": "bbf15206bd05fb1ec8267d1ab1a1115ff31c511031e8975b427acc9f88ee97a9",
+    "command": [
+      "<port-checkout>/research/arm64_optimizer/build-worker.sh",
+      "<worker-source>",
+      "<port-checkout>/build/ind898_mir_benchmark_20261221/stack"
+    ]
+  },
+  "mir": {
+    "program": "mir",
+    "seconds": 20.262873084,
+    "executable_bytes": 805776,
+    "sha256": "61bf17a21acdba578b75726b55232c3b27e9ba4877d2ef2d97d609c7f7d75cb0",
+    "command": [
+      "<port-checkout>/research/arm64_optimizer/build-worker.sh",
+      "<worker-source>",
+      "<port-checkout>/build/ind898_mir_benchmark_20261221/mir",
+      "--no-fallback"
+    ]
+  },
+  "whole": {
+    "program": "whole",
+    "seconds": 20.152446958,
+    "executable_bytes": 789360,
+    "sha256": "cbd074231c6d7df562b667757dced654ff4218aeeeee79bd2dc67f1735d718a2",
+    "command": [
+      "<port-checkout>/research/arm64_optimizer/build-worker.sh",
+      "<worker-source>",
+      "<port-checkout>/build/ind898_mir_benchmark_20261221/whole",
+      "--no-fallback",
+      "--whole-program"
+    ]
+  },
+  "rust": {
+    "program": "rust",
+    "seconds": 2.282020541999998,
+    "executable_bytes": 518280,
+    "sha256": "85ddf9dde44321dd4b4db478738843bc2266015a63874d574fe76a5a7d910a13",
+    "command": [
+      "<local-path>",
+      "+1.99.1",
+      "--edition=2024",
+      "-C",
+      "opt-level=3",
+      "-C",
+      "codegen-units=1",
+      "-C",
+      "lto=thin",
+      "<port-checkout>/build/ind898_mir_benchmark_20261221/rust.rs",
+      "-o",
+      "<port-checkout>/build/ind898_mir_benchmark_20261221/rust"
+    ]
+  }
+}

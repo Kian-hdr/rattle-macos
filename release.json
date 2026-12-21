@@ -1,0 +1,21 @@
+{
+  "version": "0.1.0-alpha.1",
+  "channel": "experimental",
+  "architecture": "arm64",
+  "test_host": {
+    "processor": "Apple M5",
+    "macos": "27.2.1"
+  },
+  "compiler_macho_minimum_os": "15.0",
+  "compatible_os_qualification": "single test host; macOS 26 and wider M-series unqualified",
+  "signing": "existing ad-hoc signature; not Developer ID notarized",
+  "compiler_source_revision": "5907ee36998af1ace820c24f22d00105f039b5f2",
+  "compiler_sha256": "24958b23e68757367bdeb9f1c76d01f8e9e9117cc13e3f80c0ef1ec5ade682a2",
+  "facade_sha256": "6cb1bdf3f3be88c7c9ae2adb16c582df4b65dbbc1b25bda87eb5c8999c32101e",
+  "package": {
+    "file": "rattle-macos-v0.1.0-alpha.1-arm64.tar.gz",
+    "size_bytes": 50213162,
+    "sha256": "10f4983b6b1d5cb5efc9d5000b25e825061ed06017ba564e3c51aac767391495"
+  },
+  "formal_verification": "partial models checked; end-to-end native machine-code theorem open"
+}

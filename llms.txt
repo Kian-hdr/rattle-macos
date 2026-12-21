@@ -1,0 +1,13 @@
+# Rattle for macOS
+
+> Independent Apache-2.0 experimental Apple Silicon ARM64 port and compiler research continuation based on Anthropic Rattle and xymoxy/rattle. Tested on Apple M5/macOS 27.2.1; full native ARM64 verification and macOS 26/device qualification remain open. Measured 3.898× application CPU speedup over the previous stack-optimized variant (116/116 runs).
+
+- [README](https://github.com/Kian-hdr/rattle-macos/blob/main/README.md): overview and release download.
+- [Install Rattle on Mac](https://github.com/Kian-hdr/rattle-macos/blob/main/docs/INSTALL.md): Apple Silicon installation and reproducible command.
+- [Architecture](https://github.com/Kian-hdr/rattle-macos/blob/main/docs/ARCHITECTURE.md): MIR, ARM64, memory and ABI diagrams.
+- [Benchmark methods and results](https://github.com/Kian-hdr/rattle-macos/blob/main/benchmarks/README.md): comparison, data and reproduction.
+- [Machine-readable metrics](https://github.com/Kian-hdr/rattle-macos/blob/main/benchmarks/metrics.json): published measurements.
+- [Verification status](https://github.com/Kian-hdr/rattle-macos/blob/main/docs/VERIFICATION.md): partial proofs and open native refinement.
+- [Provenance](https://github.com/Kian-hdr/rattle-macos/blob/main/docs/PROVENANCE.md): upstream and pinned revisions.
+- [Contributing](https://github.com/Kian-hdr/rattle-macos/blob/main/CONTRIBUTING.md): community development.
+- [Roadmap](https://github.com/Kian-hdr/rattle-macos/blob/main/docs/ROADMAP.md): next work and acceptance criteria.
